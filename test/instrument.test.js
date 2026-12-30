@@ -143,6 +143,13 @@ test('chords belong to the key and are named correctly', () => {
   assert.deepEqual([...new Set(am.map((m) => m % 12))].sort((a, b) => a - b), [0, 4, 9]);
 });
 
+test('every chord has a comfortable range of lengths', () => {
+  const count = scaleTones('major', 'chord').length;
+  const lengths = Array(count).fill(0);
+  for (let l = 0.07; l < 0.8; l += 0.001) lengths[lengthToIndex(l, count)] += 0.001;
+  for (const range of lengths) assert.ok(range > 0.09, `only ${range.toFixed(3)}`);
+});
+
 test('switching to chords retunes the strings already there', () => {
   const { instrument, pull } = rig();
   pull(0.5, 0.1, 0.9);

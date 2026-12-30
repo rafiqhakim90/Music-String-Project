@@ -55,12 +55,14 @@ export function scaleTones(key, mode) {
 }
 
 /**
- * Longer string = lower note. `current` is the index the string already plays: it only
+ * Longer string = lower tone. `current` is the index the string already plays: it only
  * changes once the length is clearly inside another step, so a shaky hand holds one note.
  */
 export function lengthToIndex(length, count, current = null) {
-  const t = Math.min(1, Math.max(0, (length - SHORT) / (LONG - SHORT))) ** 0.6;
-  const pos = (1 - t) * (count - 1);
+  const span = Math.min(1, Math.max(0, (length - SHORT) / (LONG - SHORT)));
+  // Many notes: finer steps for short strings, like frets. A few chords: equal steps, so
+  // each one is easy to hit and even the shortest is long enough to pluck.
+  const pos = count > 8 ? (1 - span ** 0.6) * (count - 1) : (1 - span) * count - 0.5;
   if (current !== null && current < count && Math.abs(pos - current) < 0.65) return current;
-  return Math.round(pos);
+  return Math.min(count - 1, Math.max(0, Math.round(pos)));
 }
