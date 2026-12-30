@@ -2,16 +2,23 @@
 
 const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
+const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+const MINOR = [0, 2, 3, 5, 7, 8, 10];
+
+// `parent` is the seven-note scale that chords are built from.
 export const SCALES = {
-  minorPent: { label: 'Pentatonik minor (G)', root: 7, steps: [0, 3, 5, 7, 10] },
-  hirajoshi: { label: 'Hirajoshi (C)', root: 0, steps: [0, 2, 3, 7, 8] },
-  majorPent: { label: 'Pentatonik major (C)', root: 0, steps: [0, 2, 4, 7, 9] },
-  major: { label: 'Major (C)', root: 0, steps: [0, 2, 4, 5, 7, 9, 11] },
-  minor: { label: 'Minor (A)', root: 9, steps: [0, 2, 3, 5, 7, 8, 10] },
+  minorPent: { label: 'Pentatonik minor (G)', root: 7, steps: [0, 3, 5, 7, 10], parent: MINOR },
+  hirajoshi: { label: 'Hirajoshi (C)', root: 0, steps: [0, 2, 3, 7, 8], parent: MINOR },
+  majorPent: { label: 'Pentatonik major (C)', root: 0, steps: [0, 2, 4, 7, 9], parent: MAJOR },
+  major: { label: 'Major (C)', root: 0, steps: MAJOR, parent: MAJOR },
+  minor: { label: 'Minor (A)', root: 9, steps: MINOR, parent: MINOR },
 };
+
+export const MODES = { nota: { label: 'Nota (melodi)' }, chord: { label: 'Chord (iringan)' } };
 
 const LOW = 50; // D3
 const HIGH = 86; // D6
+const LOW_CHORD = 43; // G2, the lowest chord root
 const SHORT = 0.06; // this length or less plays the highest note
 const LONG = 0.75; // this length or more plays the lowest
 
@@ -24,6 +31,27 @@ export function scaleNotes(key) {
   const notes = [];
   for (let m = LOW; m <= HIGH; m++) if (steps.includes((m - root + 120) % 12)) notes.push(m);
   return notes;
+}
+
+/**
+ * What each string length can play, low to high: { name, notes, heat }.
+ * `notes` are the MIDI notes that sound together; `heat` (0..1) sets the colour.
+ */
+export function scaleTones(key, mode) {
+  if (mode !== 'chord') {
+    return scaleNotes(key).map((m) => ({ name: noteName(m), notes: [m], heat: (m - LOW) / (HIGH - LOW) }));
+  }
+  const { root, parent } = SCALES[key];
+  const home = LOW_CHORD + ((root - LOW_CHORD + 120) % 12); // the longest string plays the home chord
+  const chords = parent.map((step, i) => {
+    const above = (n) => parent[(i + n) % 7] + (i + n >= 7 ? 12 : 0) - step;
+    return { root: home + step, third: above(2), fifth: above(4) };
+  }).filter((c) => c.fifth === 7); // leave out the diminished chord: it sounds like a mistake
+  return chords.map(({ root: r, third, fifth }, i) => ({
+    name: NAMES[r % 12] + (third === 3 ? 'm' : ''),
+    notes: [r, r + fifth, r + 12, r + 12 + third, r + 12 + fifth], // spread like a guitar
+    heat: i / (chords.length - 1),
+  }));
 }
 
 /**

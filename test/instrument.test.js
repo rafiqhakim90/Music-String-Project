@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { renderNote, SOUNDS } from '../src/audio.js';
 import { HandTracker } from '../src/hands.js';
 import { crossing, Instrument } from '../src/instrument.js';
-import { lengthToIndex, noteHz, noteName, SCALES, scaleNotes } from '../src/scales.js';
+import { lengthToIndex, noteHz, noteName, SCALES, scaleNotes, scaleTones } from '../src/scales.js';
 
 const FRAME = 1000 / 30;
 
@@ -21,7 +21,7 @@ function hand(x, y, pinched, side = 1) {
 function rig() {
   const events = [];
   const tracker = new HandTracker();
-  const instrument = new Instrument('minorPent', (type, e) => events.push({ type, ...e }));
+  const instrument = new Instrument(scaleTones('minorPent', 'nota'), (type, e) => events.push({ type, ...e }));
   let t = 0;
   const step = (hands, frames = 1) => {
     for (let i = 0; i < frames; i++) instrument.update(tracker.update(hands, (t += FRAME)), t);
@@ -106,15 +106,50 @@ test('a finger resting on a string is silent', () => {
 test('pinching an end and moving it retunes the string', () => {
   const { instrument, events, step, pull } = rig();
   pull(0.5, 0.2, 0.7);
-  const before = instrument.strings[0].midi;
+  const before = instrument.strings[0].tone.notes[0];
   events.length = 0;
   step([hand(0.5, 0.7, false)], 3);
   step([hand(0.5, 0.7, true)], 8);
   for (let y = 0.7; y > 0.4; y -= 0.02) step([hand(0.5, y, true)]);
   step([hand(0.5, 0.4, false)], 4);
   assert.equal(instrument.strings.length, 1);
-  assert.ok(instrument.strings[0].midi > before);
+  assert.ok(instrument.strings[0].tone.notes[0] > before);
   assert.ok(events.some((e) => e.type === 'grab'));
+});
+
+test('dragging one end onto the other removes that string only', () => {
+  const { instrument, step, pull, types } = rig();
+  pull(0.3, 0.2, 0.7);
+  pull(0.8, 0.2, 0.6);
+  step([hand(0.3, 0.7, true)], 8);
+  for (let y = 0.7; y > 0.23; y -= 0.02) step([hand(0.3, y, true)]);
+  step([hand(0.3, 0.22, true)], 6);
+  assert.equal(instrument.strings[0].doomed, true, 'warns before it goes');
+  step([hand(0.3, 0.22, false)], 4);
+  assert.deepEqual(instrument.strings.map((s) => s.a.x > 0.6), [true]);
+  assert.ok(types().includes('remove'));
+  instrument.undo();
+  assert.equal(instrument.strings.length, 2);
+  const [back] = instrument.strings;
+  assert.ok(Math.hypot(back.a.x - back.b.x, back.a.y - back.b.y) > 0.4, 'undo restores its length');
+});
+
+test('chords belong to the key and are named correctly', () => {
+  const names = (key) => scaleTones(key, 'chord').map((c) => c.name);
+  assert.deepEqual(names('major'), ['C', 'Dm', 'Em', 'F', 'G', 'Am']);
+  assert.deepEqual(names('minorPent'), ['Gm', 'Bb', 'Cm', 'Dm', 'Eb', 'F']);
+  assert.deepEqual(names('minor'), ['Am', 'C', 'Dm', 'Em', 'F', 'G']);
+  const am = scaleTones('major', 'chord').at(-1).notes;
+  assert.deepEqual([...new Set(am.map((m) => m % 12))].sort((a, b) => a - b), [0, 4, 9]);
+});
+
+test('switching to chords retunes the strings already there', () => {
+  const { instrument, pull } = rig();
+  pull(0.5, 0.1, 0.9);
+  instrument.clear();
+  instrument.setTones(scaleTones('major', 'chord'));
+  instrument.undo();
+  assert.equal(instrument.strings[0].tone.name, 'C');
 });
 
 test('a string survives one bad frame and a short tracking loss', () => {
@@ -146,11 +181,11 @@ test('palms held together clear everything, and undo brings it back', () => {
 test('rendered notes are in tune', () => {
   const rate = 48000;
   for (const kind of Object.keys(SOUNDS)) {
-    for (const midi of [50, 62, 74, 86]) {
+    for (const midi of [43, 50, 62, 74, 86]) {
       const x = renderNote(midi, kind, rate).subarray(4800, 4800 + 24000);
       // Strongest correlation near the expected period, then parabolic interpolation.
       const period = rate / noteHz(midi);
-      const turns = Math.max(1, Math.floor(400 / period)); // many periods: finer resolution
+      const turns = Math.max(1, Math.floor(800 / period)); // many periods: finer resolution
       const score = (lag) => { let s = 0; for (let i = 0; i < 16000; i++) s += x[i] * x[i + lag]; return s; };
       const mid = Math.round(period * turns);
       const reach = Math.max(2, Math.ceil(period * 0.3));

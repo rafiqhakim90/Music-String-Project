@@ -70,7 +70,7 @@ function pluck(out, hz, { damp, ring, soften, pick }, rate) {
 export class Sound {
   ctx = null;
   #buffers = new Map();
-  #voices = new Map(); // string id -> gain node
+  #voices = new Map(); // string id -> gain nodes still ringing
 
   constructor(kind) {
     this.kind = kind;
@@ -120,9 +120,9 @@ export class Sound {
   }
 
   /** Render the scale ahead of time, one note per idle moment, so no pluck stutters. */
-  prepare(notes) {
+  prepare(tones) {
     const kind = this.kind;
-    const queue = [...notes];
+    const queue = [...new Set(tones.flatMap((t) => t.notes))];
     const next = () => {
       if (!queue.length || kind !== this.kind || !this.ctx) return;
       this.#buffer(queue.shift());
@@ -143,35 +143,41 @@ export class Sound {
     return buffer;
   }
 
-  /** `strength` and `pan` as 0..1 and -1..1; `voice` is the string id, `delay` in seconds. */
-  play(midi, { strength, pan = 0, voice, delay = 0 }) {
+  /**
+   * Notes played together are strummed, low to high or back. `strength` 0..1, `pan` -1..1,
+   * `delay` in seconds; `voice` is the string id.
+   */
+  play({ notes }, { strength, pan = 0, voice, delay = 0, upward = false }) {
     if (this.ctx?.state !== 'running') return;
+    const when = this.ctx.currentTime + delay;
+    // One string, one voice: a new pluck takes over the old ring.
+    for (const g of this.#voices.get(voice) ?? []) g.gain.setTargetAtTime(0, when, 0.02);
+    const level = strength ** 1.3 / notes.length ** 0.4;
+    const gap = 0.022 - 0.012 * strength; // a harder strum is a quicker one
+    const order = upward ? [...notes].reverse() : notes;
+    this.#voices.set(voice, order.map((midi, i) => this.#ring(midi, strength, level, pan, when + i * gap)));
+  }
+
+  #ring(midi, strength, level, pan, when) {
     const { ctx } = this;
-    const when = ctx.currentTime + delay;
     const source = ctx.createBufferSource();
     source.buffer = this.#buffer(midi);
     const tone = ctx.createBiquadFilter(); // harder plucks sound brighter
     tone.type = 'lowpass';
     tone.frequency.value = Math.min(16000, noteHz(midi) * 3 + 9000 * strength ** 1.5);
     const gain = ctx.createGain();
-    gain.gain.value = strength ** 1.3;
+    gain.gain.value = level;
     const panner = ctx.createStereoPanner();
     panner.pan.value = Math.max(-1, Math.min(1, pan)) * 0.6;
     source.connect(tone).connect(gain).connect(panner).connect(this.input);
     source.start(when);
-
-    // One string, one voice: a new pluck takes over the old ring.
-    this.#voices.get(voice)?.gain.setTargetAtTime(0, when, 0.02);
-    this.#voices.set(voice, gain);
-    source.onended = () => {
-      panner.disconnect();
-      if (this.#voices.get(voice) === gain) this.#voices.delete(voice);
-    };
+    source.onended = () => panner.disconnect();
+    return gain;
   }
 
   stopAll() {
     if (!this.ctx) return;
-    for (const g of this.#voices.values()) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+    for (const g of [...this.#voices.values()].flat()) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
     this.#voices.clear();
   }
 }

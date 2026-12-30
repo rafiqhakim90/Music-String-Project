@@ -1,7 +1,5 @@
 // Draws everything onto one canvas, so a recording is exactly what is on screen.
 
-import { noteName } from './scales.js';
-
 const BONES = [
   [0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 13, 17, 0], [9, 10, 11, 12],
   [13, 14, 15, 16], [17, 18, 19, 20],
@@ -12,8 +10,10 @@ const FONT = '"Instrument Sans", system-ui, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const MAX_SPARKS = 650;
 
-function heat(midi) {
-  const x = Math.max(0, Math.min(1, (midi - 50) / 36)) * (HEAT.length - 1);
+const DOOMED = [255, 72, 56];
+
+function heat(tone) {
+  const x = Math.max(0, Math.min(1, tone.heat)) * (HEAT.length - 1);
   const i = Math.min(HEAT.length - 2, Math.floor(x));
   return HEAT[i].map((v, c) => Math.round(v + (HEAT[i + 1][c] - v) * (x - i)));
 }
@@ -46,9 +46,14 @@ export class Renderer {
     return Math.min(this.canvas.width, this.canvas.height);
   }
 
-  log(input, result, midi = null) {
-    this.#log.push({ input, result, color: midi === null ? [150, 160, 175] : heat(midi) });
+  log(input, result, tone = null) {
+    this.#log.push({ input, result, color: tone ? heat(tone) : [150, 160, 175] });
     if (this.#log.length > 7) this.#log.shift();
+  }
+
+  /** A string that was dragged shut goes out in a puff. */
+  vanish({ a, b, tone }) {
+    this.#burst((a.x + b.x) / 2, (a.y + b.y) / 2, heat(tone), 0.3);
   }
 
   pluck({ string, at, side, strength, t }) {
@@ -57,7 +62,7 @@ export class Renderer {
     this.#shakes.set(string.id, shakes.slice(-3));
     const x = string.a.x + (string.b.x - string.a.x) * at;
     const y = string.a.y + (string.b.y - string.a.y) * at;
-    this.#burst(x, y, heat(string.midi), strength);
+    this.#burst(x, y, heat(string.tone), strength);
   }
 
   release({ string, t }) {
@@ -72,7 +77,7 @@ export class Renderer {
         const px = s.a.x + ((s.b.x - s.a.x) * i) / steps;
         const py = s.a.y + ((s.b.y - s.a.y) * i) / steps;
         const d = Math.hypot(px - x, py - y) || 1;
-        this.#spark(px, py, ((px - x) / d) * 0.9, ((py - y) / d) * 0.9, heat(s.midi), 0.7);
+        this.#spark(px, py, ((px - x) / d) * 0.9, ((py - y) / d) * 0.9, heat(s.tone), 0.7);
       }
     }
   }
@@ -155,12 +160,12 @@ export class Renderer {
   }
 
   /** Sideways offset of the string at u (0..1): a few decaying modes per pluck. */
-  #offset(shakes, u, now, midi, length) {
+  #offset(shakes, u, now, tone, length) {
     let sum = 0;
     for (const { at, side, strength, t } of shakes) {
       const age = (now - t) / 1000;
       if (age < 0 || age > 3) continue;
-      const hz = 5 + (midi - 50) * 0.13; // far slower than the sound, so the eye can follow
+      const hz = 5 + tone.heat * 4.7; // far slower than the sound, so the eye can follow
       for (let n = 1; n <= 5; n++) {
         sum += (side * strength * Math.sin(n * Math.PI * at) * Math.sin(n * Math.PI * u)
           * Math.cos(2 * Math.PI * hz * n * age) * Math.exp(-age * (1.3 + 0.9 * n))) / n;
@@ -174,7 +179,7 @@ export class Renderer {
     const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
     const length = Math.hypot(dx, dy) || 1e-6;
     const nx = -dy / length, ny = dx / length;
-    const color = heat(s.midi);
+    const color = s.doomed ? DOOMED : heat(s.tone);
     const shakes = this.#shakes.get(s.id) ?? [];
     const energy = Math.min(1, shakes.reduce((e, k) => e + k.strength * Math.exp(-(now - k.t) / 650), 0));
     const held = s.grips.a !== null || s.grips.b !== null;
@@ -183,7 +188,7 @@ export class Renderer {
       ctx.beginPath();
       for (let i = 0; i <= 36; i++) {
         const u = i / 36;
-        const o = this.#offset(shakes, u, time, s.midi, length);
+        const o = this.#offset(shakes, u, time, s.tone, length);
         ctx[i ? 'lineTo' : 'moveTo'](s.a.x + dx * u + nx * o, s.a.y + dy * u + ny * o);
       }
     };
@@ -233,7 +238,7 @@ export class Renderer {
     ctx.stroke();
     if (Math.random() < 0.6) {
       const u = Math.random();
-      this.#spark(s.a.x + dx * u, s.a.y + dy * u, (Math.random() - 0.5) * 0.25, Math.random() * 0.15, heat(s.midi), 0.5);
+      this.#spark(s.a.x + dx * u, s.a.y + dy * u, (Math.random() - 0.5) * 0.25, Math.random() * 0.15, heat(s.tone), 0.5);
     }
   }
 
@@ -302,9 +307,10 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.lineWidth = ref * 0.006;
     ctx.strokeStyle = 'rgba(10,8,12,0.55)';
-    ctx.strokeText(noteName(s.midi), x, y);
-    ctx.fillStyle = held ? '#fff' : rgba(heat(s.midi), 0.95);
-    ctx.fillText(noteName(s.midi), x, y);
+    const text = s.doomed ? 'Lepas untuk buang' : s.tone.name;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = held ? '#fff' : rgba(heat(s.tone), 0.95);
+    ctx.fillText(text, x, y);
   }
 
   #drawLog(stringCount) {

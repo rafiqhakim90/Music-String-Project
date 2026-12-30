@@ -4,17 +4,18 @@ import { HandTracker } from './hands.js';
 import { Instrument } from './instrument.js';
 import { canRecord, startRecording } from './recorder.js';
 import { Renderer } from './render.js';
-import { noteName, SCALES } from './scales.js';
+import { MODES, SCALES, scaleTones } from './scales.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const video = $('camera');
 
-const settings = { scale: 'minorPent', sound: 'gitar', hands: true, log: false };
+const settings = { mode: 'nota', scale: 'minorPent', sound: 'gitar', hands: true, log: false };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('tali') ?? '{}'));
 } catch { /* private mode: defaults are fine */ }
 if (!SCALES[settings.scale]) settings.scale = 'minorPent';
+if (!MODES[settings.mode]) settings.mode = 'nota';
 if (!SOUNDS[settings.sound]) settings.sound = 'gitar';
 
 const renderer = new Renderer(canvas);
@@ -27,25 +28,28 @@ let detect = null;
 const pan = (s) => ((s.a.x + s.b.x) / 2 / (canvas.width / renderer.ref)) * 2 - 1;
 const px = (units) => Math.round(units * renderer.ref);
 
-export const instrument = new Instrument(settings.scale, (type, e) => {
+export const instrument = new Instrument(scaleTones(settings.scale, settings.mode), (type, e) => {
   const s = e.string;
   const n = s && instrument.strings.indexOf(s) + 1;
   if (type === 'pluck') {
-    sound.play(s.midi, { strength: e.strength, pan: pan(s), voice: s.id, delay: e.delay });
+    sound.play(s.tone, { strength: e.strength, pan: pan(s), voice: s.id, delay: e.delay, upward: e.side < 0 });
     renderer.pluck(e);
-    renderer.log(`petik ${px(e.speed)} px/s`, `→ main ${noteName(s.midi)}`, s.midi);
+    renderer.log(`petik ${px(e.speed)} px/s`, `→ main ${s.tone.name}`, s.tone);
   } else if (type === 'pull') {
     renderer.log('dua tangan cubit', '→ tarik tali');
   } else if (type === 'grab') {
     renderer.log('cubit hujung tali', `→ pegang tali ${n}`);
   } else if (type === 'retune') {
-    if (e.t - lastRetune > 45) sound.play(s.midi, { strength: 0.42, pan: pan(s), voice: s.id });
+    if (e.t - lastRetune > 45) sound.play(s.tone, { strength: 0.42, pan: pan(s), voice: s.id });
     lastRetune = e.t;
-    renderer.log(`panjang ${px(Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y))} px`, `→ ${noteName(s.midi)}`, s.midi);
+    renderer.log(`panjang ${px(Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y))} px`, `→ ${s.tone.name}`, s.tone);
   } else if (type === 'release') {
-    sound.play(s.midi, { strength: 0.6, pan: pan(s), voice: s.id });
+    sound.play(s.tone, { strength: 0.6, pan: pan(s), voice: s.id });
     renderer.release(e);
-    renderer.log('lepas', `→ tali ${n} ialah ${noteName(s.midi)}`, s.midi);
+    renderer.log('lepas', `→ tali ${n} ialah ${s.tone.name}`, s.tone);
+  } else if (type === 'remove') {
+    renderer.vanish(s);
+    renderer.log('tali dipendekkan habis', '→ buang tali');
   } else if (type === 'clear') {
     const centre = { x: canvas.width / renderer.ref / 2, y: canvas.height / renderer.ref / 2 };
     const { x, y } = e.at ?? centre;
@@ -142,7 +146,7 @@ for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) =>
 addEventListener('click', () => {
   const first = !sound.ctx;
   sound.unlock();
-  if (first) sound.prepare(instrument.notes);
+  if (first) sound.prepare(instrument.tones);
 });
 
 // ---- Start ----
@@ -245,20 +249,21 @@ function applySettings() {
   renderer.showHands = settings.hands;
   renderer.showLog = settings.log;
   sound.kind = settings.sound;
-  instrument.setScale(settings.scale);
-  if (sound.ctx) sound.prepare(instrument.notes);
+  instrument.setTones(scaleTones(settings.scale, settings.mode));
+  if (sound.ctx) sound.prepare(instrument.tones);
 }
 function bindSelect(id, options, key) {
   $(id).append(...Object.entries(options).map(([value, { label }]) => new Option(label, value)));
   $(id).value = settings[key];
 }
+bindSelect('mode', MODES, 'mode');
 bindSelect('scale', SCALES, 'scale');
 bindSelect('sound', SOUNDS, 'sound');
 $('show-hands').checked = settings.hands;
 $('show-log').checked = settings.log;
 $('settings').addEventListener('change', () => {
   Object.assign(settings, {
-    scale: $('scale').value, sound: $('sound').value,
+    mode: $('mode').value, scale: $('scale').value, sound: $('sound').value,
     hands: $('show-hands').checked, log: $('show-log').checked,
   });
   try { localStorage.setItem('tali', JSON.stringify(settings)); } catch { /* see above */ }

@@ -1,8 +1,8 @@
 // The strings and the rules for making, tuning, plucking and clearing them. No DOM, no audio.
 
-import { lengthToIndex, scaleNotes } from './scales.js';
+import { lengthToIndex } from './scales.js';
 
-const MIN_LENGTH = 0.05;
+const MIN_LENGTH = 0.07; // let go of anything shorter and it is gone
 const MAX_STRINGS = 14;
 const GRAB_RADIUS = 0.07;
 const GRAB_MS = 160; // a grab stays put this long; a pinch that plucks through is gone sooner
@@ -30,9 +30,9 @@ export class Instrument {
   clearing = null; // { x, y, progress } while the palms are together
 
   /** `emit(type, detail)`: pull, grab, retune, pluck, release, remove, clear, restore. */
-  constructor(scale, emit = () => {}) {
+  constructor(tones, emit = () => {}) {
     this.emit = emit;
-    this.notes = scaleNotes(scale);
+    this.tones = tones; // see scaleTones
     this.nextId = 1;
     this.mutedUntil = new Map(); // hand id -> ms
     this.cleared = null;
@@ -40,20 +40,22 @@ export class Instrument {
     this.reaching = new Map(); // hand id -> { s, end } it pinched next to
   }
 
-  setScale(scale) {
-    this.notes = scaleNotes(scale);
-    for (const s of this.strings) {
-      s.index = lengthToIndex(dist(s.a, s.b), this.notes.length);
-      s.midi = this.notes[s.index];
+  setTones(tones) {
+    this.tones = tones;
+    for (const s of [...this.strings, ...(this.cleared ?? [])]) {
+      s.index = lengthToIndex(dist(s.a, s.b), tones.length);
+      s.tone = tones[s.index];
     }
   }
 
-  addString(a, b, t = 0) {
-    const index = lengthToIndex(dist(a, b), this.notes.length);
+  addString(a, b) {
+    const index = lengthToIndex(dist(a, b), this.tones.length);
     const s = {
       id: this.nextId++, a: { ...a }, b: { ...b },
       grips: { a: null, b: null }, // hand ids
-      index, midi: this.notes[index], pluckedAt: -Infinity, bornAt: t,
+      index, tone: this.tones[index], pluckedAt: -Infinity,
+      placed: false, // let go at least once
+      doomed: false, // so short that letting go removes it
     };
     this.strings.push(s);
     this.cleared = null;
@@ -144,7 +146,7 @@ export class Instrument {
     }
     const free = pinching.filter((h) => !isHolding(h));
     if (free.length === 2) {
-      const s = this.addString(free[0].pinch, free[1].pinch, t);
+      const s = this.addString(free[0].pinch, free[1].pinch);
       s.grips = { a: free[0].id, b: free[1].id };
       this.emit('pull', { string: s });
     }
@@ -155,10 +157,11 @@ export class Instrument {
         const h = hands.find((x) => x.id === s.grips[end]);
         if (h) s[end] = { ...h.pinch };
       }
-      const index = lengthToIndex(dist(s.a, s.b), this.notes.length, s.index);
+      s.doomed = s.placed && dist(s.a, s.b) < MIN_LENGTH;
+      const index = lengthToIndex(dist(s.a, s.b), this.tones.length, s.index);
       if (index !== s.index) {
         s.index = index;
-        s.midi = this.notes[index];
+        s.tone = this.tones[index];
         this.emit('retune', { string: s, t });
       }
     }
@@ -181,6 +184,7 @@ export class Instrument {
     if (!this.strings.includes(goal.s) || dist(goal.s[goal.end], hand.pinch) > GRAB_RADIUS) {
       this.reaching.delete(hand.id);
     } else if (t - hand.pinchedAt >= GRAB_MS && goal.s.grips[goal.end] === null) {
+      if (goal.s.grips.a === null && goal.s.grips.b === null) goal.s.home = { a: goal.s.a, b: goal.s.b };
       goal.s.grips[goal.end] = hand.id;
       this.reaching.delete(hand.id);
       this.emit('grab', { string: goal.s });
@@ -191,10 +195,15 @@ export class Instrument {
     s.grips[end] = null;
     if (s.grips.a !== null || s.grips.b !== null) return;
     if (dist(s.a, s.b) < MIN_LENGTH) {
+      if (s.placed) { // undo puts it back where it was before the hand took it
+        this.cleared = this.strings.map((x) => ({ ...x, doomed: false, ...(x === s ? s.home : {}), grips: { a: null, b: null } }));
+        this.setTones(this.tones);
+      }
       this.strings = this.strings.filter((x) => x !== s);
       this.emit('remove', { string: s });
       return;
     }
+    s.placed = true;
     this.emit('release', { string: s, t });
   }
 
