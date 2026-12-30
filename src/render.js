@@ -307,7 +307,7 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.lineWidth = ref * 0.006;
     ctx.strokeStyle = 'rgba(10,8,12,0.55)';
-    const text = s.doomed ? 'Lepas untuk buang' : s.tone.name;
+    const text = s.doomed ? 'Let go to remove' : s.tone.name;
     ctx.strokeText(text, x, y);
     ctx.fillStyle = held ? '#fff' : rgba(heat(s.tone), 0.95);
     ctx.fillText(text, x, y);
@@ -334,8 +334,8 @@ export class Renderer {
       ctx.globalAlpha = 1;
     };
     const { fps, ms, hands } = this.stats;
-    row(0, 'tracking langsung', `${fps} fps  ${ms} ms`, '#fff');
-    row(1, `tangan ${hands}  titik ${hands * 21}`, `tali ${stringCount}`, 'rgb(255,186,104)');
+    row(0, 'live tracking', `${fps} fps  ${ms} ms`, '#fff');
+    row(1, `hands ${hands}  points ${hands * 21}`, `strings ${stringCount}`, 'rgb(255,186,104)');
     this.#log.forEach((e, i) => {
       row(i + 2.2, e.input, e.result, rgba(e.color, 1), 0.35 + (0.65 * (i + 1)) / this.#log.length);
     });

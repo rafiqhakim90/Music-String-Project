@@ -7,14 +7,14 @@ const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
 // `parent` is the seven-note scale that chords are built from.
 export const SCALES = {
-  minorPent: { label: 'Pentatonik minor (G)', root: 7, steps: [0, 3, 5, 7, 10], parent: MINOR },
+  minorPent: { label: 'Minor pentatonic (G)', root: 7, steps: [0, 3, 5, 7, 10], parent: MINOR },
   hirajoshi: { label: 'Hirajoshi (C)', root: 0, steps: [0, 2, 3, 7, 8], parent: MINOR },
-  majorPent: { label: 'Pentatonik major (C)', root: 0, steps: [0, 2, 4, 7, 9], parent: MAJOR },
+  majorPent: { label: 'Major pentatonic (C)', root: 0, steps: [0, 2, 4, 7, 9], parent: MAJOR },
   major: { label: 'Major (C)', root: 0, steps: MAJOR, parent: MAJOR },
   minor: { label: 'Minor (A)', root: 9, steps: MINOR, parent: MINOR },
 };
 
-export const MODES = { nota: { label: 'Nota (melodi)' }, chord: { label: 'Chord (iringan)' } };
+export const MODES = { nota: { label: 'Notes (melody)' }, chord: { label: 'Chords (backing)' } };
 
 const LOW = 50; // D3
 const HIGH = 86; // D6

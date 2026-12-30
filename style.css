@@ -38,7 +38,7 @@ body {
 h1 { margin: auto 0 0; /* bottom-aligned, but scrolls when the screen is short */ font-size: clamp(60px, 11vw, 128px); line-height: 0.95; font-weight: 600; letter-spacing: -0.045em; }
 .lead { margin: 10px 0 18px; font-size: 19px; line-height: 1.35; text-wrap: balance; }
 dl { margin: 0 0 22px; display: grid; gap: 8px; }
-dl div { display: grid; grid-template-columns: 4rem 1fr; }
+dl div { display: grid; grid-template-columns: 4.75rem 1fr; }
 dt { font-weight: 600; color: var(--ember); }
 dd { margin: 0; color: var(--soft); }
 #problem:empty { display: none; }

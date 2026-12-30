@@ -34,28 +34,28 @@ export const instrument = new Instrument(scaleTones(settings.scale, settings.mod
   if (type === 'pluck') {
     sound.play(s.tone, { strength: e.strength, pan: pan(s), voice: s.id, delay: e.delay, upward: e.side < 0 });
     renderer.pluck(e);
-    renderer.log(`petik ${px(e.speed)} px/s`, `→ main ${s.tone.name}`, s.tone);
+    renderer.log(`flick ${px(e.speed)} px/s`, `→ play ${s.tone.name}`, s.tone);
   } else if (type === 'pull') {
-    renderer.log('dua tangan cubit', '→ tarik tali');
+    renderer.log('both hands pinch', '→ pull a string');
   } else if (type === 'grab') {
-    renderer.log('cubit hujung tali', `→ pegang tali ${n}`);
+    renderer.log('pinch a string end', `→ hold string ${n}`);
   } else if (type === 'retune') {
     if (e.t - lastRetune > 45) sound.play(s.tone, { strength: 0.42, pan: pan(s), voice: s.id });
     lastRetune = e.t;
-    renderer.log(`panjang ${px(Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y))} px`, `→ ${s.tone.name}`, s.tone);
+    renderer.log(`length ${px(Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y))} px`, `→ ${s.tone.name}`, s.tone);
   } else if (type === 'release') {
     sound.play(s.tone, { strength: 0.6, pan: pan(s), voice: s.id });
     renderer.release(e);
-    renderer.log('lepas', `→ tali ${n} ialah ${s.tone.name}`, s.tone);
+    renderer.log('let go', `→ string ${n} is ${s.tone.name}`, s.tone);
   } else if (type === 'remove') {
     renderer.vanish(s);
-    renderer.log('tali dipendekkan habis', '→ buang tali');
+    renderer.log('string pulled shut', '→ remove it');
   } else if (type === 'clear') {
     const centre = { x: canvas.width / renderer.ref / 2, y: canvas.height / renderer.ref / 2 };
     const { x, y } = e.at ?? centre;
     renderer.shockwave(x, y, instrument.cleared);
     sound.stopAll();
-    renderer.log('tapak tangan rapat', '→ buang semua');
+    renderer.log('palms together', '→ clear all');
   }
   refreshButtons();
 });
@@ -152,10 +152,10 @@ addEventListener('click', () => {
 // ---- Start ----
 
 const PROBLEMS = {
-  NotAllowedError: 'Kamera disekat. Benarkan kamera untuk laman ini dalam tetapan browser, kemudian cuba lagi.',
-  NotFoundError: 'Tiada kamera dijumpai pada peranti ini.',
-  NotReadableError: 'Kamera sedang digunakan oleh app lain. Tutup app itu, kemudian cuba lagi.',
-  InsecureError: 'Browser hanya benarkan kamera pada alamat https:// atau localhost.',
+  NotAllowedError: 'The camera is blocked. Allow it for this page in your browser settings, then try again.',
+  NotFoundError: 'No camera was found on this device.',
+  NotReadableError: 'Another app is using the camera. Close that app, then try again.',
+  InsecureError: 'Browsers only allow the camera on https:// addresses or localhost.',
 };
 
 async function start() {
@@ -165,14 +165,14 @@ async function start() {
   let stream;
   try {
     stream = await openCamera(video);
-    detect ??= await loadModel((p) => { button.textContent = `Memuatkan ${Math.round(p * 100)}%`; });
+    detect ??= await loadModel((p) => { button.textContent = `Loading ${Math.round(p * 100)}%`; });
   } catch (error) {
     console.error(error);
     stream?.getTracks().forEach((t) => t.stop());
     $('problem').textContent = PROBLEMS[error.name]
-      ?? 'Tak dapat mulakan pengesanan tangan. Semak sambungan internet, kemudian cuba lagi.';
+      ?? 'Hand tracking could not start. Check your internet connection, then try again.';
     button.disabled = false;
-    button.textContent = 'Cuba lagi';
+    button.textContent = 'Try again';
     return;
   }
   instrument.strings = [];
@@ -213,13 +213,13 @@ async function toggleRecording() {
   if (!stopRecording) {
     stopRecording = startRecording(canvas, sound.recordTap.stream);
     document.body.classList.add('recording');
-    $('record-label').textContent = 'Berhenti';
+    $('record-label').textContent = 'Stop';
     return;
   }
   const stop = stopRecording;
   stopRecording = null;
   document.body.classList.remove('recording');
-  $('record-label').textContent = 'Rakam';
+  $('record-label').textContent = 'Record';
   clip = await stop();
   const url = URL.createObjectURL(clip);
   $('clip').src = url;

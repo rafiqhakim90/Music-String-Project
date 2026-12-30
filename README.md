@@ -1,45 +1,47 @@
 # Tali
 
-Alat muzik di udara. Guna kamera selfie phone atau webcam: tarik tali dengan dua tangan, petik dengan jari.
+An air instrument for your phone's selfie camera or a webcam: pull strings with both hands, pluck them with a finger.
+("Tali" is Malay for string.)
 
-## Cara main
+## How to play
 
-| Gerak | Hasil |
+| Move | Result |
 | --- | --- |
-| Cubit dengan dua tangan, renggangkan, lepas | Tali baru. Makin panjang, makin rendah notanya |
-| Lalukan jari telunjuk melintasi tali | Petik. Makin laju, makin kuat |
-| Cubit hujung tali, gerakkan | Tala semula |
-| Cubit hujung tali, bawa ke hujung satu lagi, lepas | Buang satu tali |
-| Rapatkan dua tapak tangan ~½ saat | Buang semua (butang **Undur** pulangkan balik) |
+| Pinch with both hands, move them apart, let go | A new string. The longer it is, the lower the note |
+| Flick your index finger through a string | Pluck. The faster, the louder |
+| Pinch one end of a string and move it | Retune |
+| Pinch one end, bring it to the other end, let go | Remove that string |
+| Hold your palms together for about ½ second | Clear everything (**Undo** brings it back) |
 
-Tetapan: mod **Nota** (satu tali = satu nota) atau **Chord** (satu tali = satu chord penuh ikut skala), 5 skala, 3 bunyi, titik tangan dan panel tracking. Butang **Rakam** simpan video berserta bunyi.
+Settings: **Notes** (one string = one note) or **Chords** (one string = a full chord from the scale), 5 scales, 3 sounds,
+hand points and a tracking panel. **Record** saves a video with sound.
 
-Tip: sandarkan phone, duduk 60–100 cm dari kamera, dan pastikan muka dan tangan cukup terang.
+Tip: prop the phone up, sit 60–100 cm from the camera, and keep your face and hands well lit.
 
-## Jalankan
+## Run it
 
 ```sh
 npm start        # http://localhost:8000
 npm test
 ```
 
-Tiada build step dan tiada dependency untuk dipasang. Browser hanya benarkan kamera pada `localhost` atau `https://`,
-jadi untuk phone, deploy folder ini ke mana-mana static host (Vercel, Netlify, Cloudflare Pages) tanpa build command.
+There is no build step and nothing to install. Browsers only allow the camera on `localhost` or `https://`, so to play on
+a phone, deploy this folder to any static host (Vercel, Netlify, Cloudflare Pages) with no build command.
 
-## Kod
+## Code
 
-| Fail | Tugas |
+| File | Job |
 | --- | --- |
-| `src/camera.js` | Kamera dan model MediaPipe (GPU atau CPU, mana lebih laju) |
-| `src/hands.js` | Identiti tangan, pelicinan, kesan cubitan |
-| `src/instrument.js` | Peraturan tali: tarik, petik, tala, buang |
-| `src/scales.js` | Panjang tali ke nota atau chord |
-| `src/audio.js` | Sintesis petikan (Karplus-Strong) |
-| `src/render.js` | Semua lukisan pada canvas |
-| `src/recorder.js` | Rakaman video |
+| `src/camera.js` | Camera and the MediaPipe model (GPU or CPU, whichever is faster) |
+| `src/hands.js` | Hand identity, smoothing, pinch detection |
+| `src/instrument.js` | String rules: pull, pluck, retune, remove |
+| `src/scales.js` | String length to note or chord |
+| `src/audio.js` | Plucked-string synthesis (Karplus-Strong) |
+| `src/render.js` | Everything drawn on the canvas |
+| `src/recorder.js` | Video recording |
 
-Ambang gesture (cubit, petik, rapat) ialah pemalar di atas `hands.js` dan `instrument.js`.
+The gesture thresholds (pinch, flick, palms) are constants at the top of `hands.js` and `instrument.js`.
 
-Video diproses dalam browser dan tidak dihantar ke mana-mana. `vendor/` mengandungi
-[MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision) 1.5.0 (Apache-2.0), model Hand Landmarker,
-dan font Instrument Sans (OFL).
+Video is processed in the browser and never sent anywhere. `vendor/` holds
+[MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision) 1.5.0 (Apache-2.0), the Hand Landmarker
+model, and the Instrument Sans font (OFL).
