@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tali</title>
+<meta name="description" content="Alat muzik di udara. Tarik tali dengan dua tangan depan kamera, petik dengan jari.">
+<meta name="theme-color" content="#120d0f">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23120d0f'/><path d='M9 26 13 6M16 26 20 10M23 26 25 15' stroke='%23ffba68' stroke-width='2.4' stroke-linecap='round'/></svg>">
+<link rel="preload" href="vendor/font/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<video id="camera" playsinline muted></video>
+<canvas id="stage"></canvas>
+
+<main id="intro">
+  <h1>Tali</h1>
+  <p class="lead">Alat muzik yang kau mainkan di udara, depan kamera selfie.</p>
+  <dl>
+    <div><dt>Tarik</dt><dd>Cubit dengan dua tangan, renggangkan, lepas. Makin panjang tali, makin rendah notanya.</dd></div>
+    <div><dt>Petik</dt><dd>Lalukan jari telunjuk melintasi tali. Makin laju, makin kuat.</dd></div>
+    <div><dt>Buang</dt><dd>Rapatkan dua tapak tangan sekejap untuk mula semula.</dd></div>
+  </dl>
+  <button id="start" class="primary">Buka kamera</button>
+  <p id="problem" role="alert"></p>
+  <p class="note">Video diproses dalam peranti kau sahaja. Muat turun pertama lebih kurang 22 MB.</p>
+</main>
+
+<p id="hint">Cubit dengan dua tangan, kemudian tarik</p>
+
+<nav id="dock" aria-label="Kawalan">
+  <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" transform="translate(0 -2.5)"/></svg><span>Undur</span></button>
+  <button id="clear"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg><span>Buang</span></button>
+  <button id="record"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle class="dot" cx="12" cy="12" r="5"/></svg><span id="record-label">Rakam</span></button>
+  <button id="open-settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Tetapan</span></button>
+</nav>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog">
+    <h2 id="settings-title">Tetapan</h2>
+    <label class="row">Skala <select id="scale"></select></label>
+    <label class="row">Bunyi <select id="sound"></select></label>
+    <label class="row">Titik tangan <input type="checkbox" id="show-hands"></label>
+    <label class="row">Panel tracking <input type="checkbox" id="show-log"></label>
+    <button class="primary">Siap</button>
+  </form>
+</dialog>
+
+<dialog id="result" aria-labelledby="result-title">
+  <h2 id="result-title">Rakaman siap</h2>
+  <video id="clip" controls playsinline></video>
+  <div class="actions">
+    <a id="save" class="primary">Simpan</a>
+    <button id="share" class="plain">Kongsi</button>
+    <form method="dialog"><button class="plain">Tutup</button></form>
+  </div>
+</dialog>
+
+<noscript>App ini perlukan JavaScript.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

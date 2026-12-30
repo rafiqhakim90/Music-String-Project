@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { renderNote, SOUNDS } from '../src/audio.js';
+import { HandTracker } from '../src/hands.js';
+import { crossing, Instrument } from '../src/instrument.js';
+import { lengthToIndex, noteHz, noteName, SCALES, scaleNotes } from '../src/scales.js';
+
+const FRAME = 1000 / 30;
+
+/** A crude hand of palm size 0.17 whose thumb and index meet (or not) around x, y. */
+function hand(x, y, pinched, side = 1) {
+  const points = Array.from({ length: 21 }, () => ({ x: x + side * 0.12, y: y + 0.1 }));
+  points[0] = { x: x + side * 0.16, y: y + 0.2 };
+  points[9] = { x: x + side * 0.12, y: y + 0.035 };
+  const half = pinched ? 0.008 : 0.06;
+  points[4] = { x, y: y + half };
+  points[8] = { x, y: y - half };
+  return points;
+}
+
+function rig() {
+  const events = [];
+  const tracker = new HandTracker();
+  const instrument = new Instrument('minorPent', (type, e) => events.push({ type, ...e }));
+  let t = 0;
+  const step = (hands, frames = 1) => {
+    for (let i = 0; i < frames; i++) instrument.update(tracker.update(hands, (t += FRAME)), t);
+  };
+  const types = () => events.map((e) => e.type);
+  /** Pull a vertical string at x from y0 to y1, then let go. */
+  const pull = (x, y0, y1) => {
+    const m = (y0 + y1) / 2;
+    step([hand(x, m - 0.03, false, -1), hand(x, m + 0.03, false)], 3);
+    for (let i = 0; i <= 12; i++) {
+      const k = i / 12;
+      step([hand(x, m - 0.03 + (y0 - m + 0.03) * k, true, -1), hand(x, m + 0.03 + (y1 - m - 0.03) * k, true)]);
+    }
+    step([hand(x, y0, true, -1), hand(x, y1, true)], 6);
+    step([hand(x, y0, false, -1), hand(x, y1, false)], 4);
+    step([], 30);
+  };
+  return { events, types, instrument, step, pull };
+}
+
+test('longer strings play lower notes', () => {
+  for (const key of Object.keys(SCALES)) {
+    const n = scaleNotes(key).length;
+    assert.equal(lengthToIndex(0, n), n - 1);
+    assert.equal(lengthToIndex(2, n), 0);
+    let last = n;
+    for (let l = 0; l < 1; l += 0.01) {
+      const i = lengthToIndex(l, n);
+      assert.ok(i <= last);
+      last = i;
+    }
+  }
+  assert.equal(noteName(58), 'Bb3');
+});
+
+test('a shaky length keeps its note', () => {
+  const seen = new Set();
+  let index = null;
+  for (let i = 0; i < 40; i++) {
+    index = lengthToIndex(0.3 + (i % 2 ? 0.004 : -0.004), 16, index);
+    seen.add(index);
+  }
+  assert.equal(seen.size, 1);
+});
+
+test('crossing finds the hit point and ignores misses', () => {
+  const hit = crossing({ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0.25, y: 0 }, { x: 0.25, y: 1 });
+  assert.equal(hit.along, 0.25);
+  assert.equal(hit.at, 0.5);
+  assert.equal(crossing({ x: 0, y: 2 }, { x: 1, y: 2 }, { x: 0.5, y: 0 }, { x: 0.5, y: 1 }), null);
+});
+
+test('two pinches pull a string; letting go leaves it there', () => {
+  const { instrument, pull, types } = rig();
+  pull(0.5, 0.2, 0.7);
+  assert.equal(instrument.strings.length, 1);
+  const [s] = instrument.strings;
+  assert.ok(Math.abs(Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y) - 0.5) < 0.05);
+  assert.deepEqual([s.grips.a, s.grips.b], [null, null]);
+  assert.equal(types().filter((x) => x === 'release').length, 1);
+  assert.ok(!types().includes('pluck'));
+});
+
+test('a flick plucks every string it crosses once, in order', () => {
+  const { instrument, events, step, pull } = rig();
+  pull(0.4, 0.2, 0.7);
+  pull(0.6, 0.2, 0.6);
+  events.length = 0;
+  for (let x = 0.2; x <= 0.85; x += 0.08) step([hand(x, 0.45, false)]);
+  const plucks = events.filter((e) => e.type === 'pluck');
+  assert.deepEqual(plucks.map((e) => e.string.id), instrument.strings.map((s) => s.id));
+});
+
+test('a finger resting on a string is silent', () => {
+  const { events, step, pull } = rig();
+  pull(0.5, 0.2, 0.7);
+  events.length = 0;
+  for (let i = 0; i < 40; i++) step([hand(0.5 + (i % 2 ? 0.003 : -0.003), 0.45, false)]);
+  assert.equal(events.length, 0);
+});
+
+test('pinching an end and moving it retunes the string', () => {
+  const { instrument, events, step, pull } = rig();
+  pull(0.5, 0.2, 0.7);
+  const before = instrument.strings[0].midi;
+  events.length = 0;
+  step([hand(0.5, 0.7, false)], 3);
+  step([hand(0.5, 0.7, true)], 8);
+  for (let y = 0.7; y > 0.4; y -= 0.02) step([hand(0.5, y, true)]);
+  step([hand(0.5, 0.4, false)], 4);
+  assert.equal(instrument.strings.length, 1);
+  assert.ok(instrument.strings[0].midi > before);
+  assert.ok(events.some((e) => e.type === 'grab'));
+});
+
+test('a string survives one bad frame and a short tracking loss', () => {
+  const { instrument, step, types } = rig();
+  const both = (a, b) => [hand(0.5, 0.2, a, -1), hand(0.5, 0.7, b)];
+  step(both(true, true), 5);
+  step(both(false, true));
+  step(both(true, true), 3);
+  step([hand(0.5, 0.2, true, -1)], 10);
+  step(both(true, true), 3);
+  assert.equal(instrument.strings.length, 1);
+  assert.ok(!types().includes('release'));
+});
+
+test('palms held together clear everything, and undo brings it back', () => {
+  const { instrument, step, pull, types } = rig();
+  pull(0.2, 0.2, 0.7);
+  pull(0.9, 0.2, 0.6);
+  const together = [hand(0.62, 0.9, false, -1), hand(0.48, 0.9, false)];
+  step(together, 8);
+  assert.equal(instrument.strings.length, 2, 'a brief pass does nothing');
+  step(together, 12);
+  assert.equal(instrument.strings.length, 0);
+  assert.ok(types().includes('clear'));
+  instrument.undo();
+  assert.equal(instrument.strings.length, 2);
+});
+
+test('rendered notes are in tune', () => {
+  const rate = 48000;
+  for (const kind of Object.keys(SOUNDS)) {
+    for (const midi of [50, 62, 74, 86]) {
+      const x = renderNote(midi, kind, rate).subarray(4800, 4800 + 24000);
+      // Strongest correlation near the expected period, then parabolic interpolation.
+      const period = rate / noteHz(midi);
+      const turns = Math.max(1, Math.floor(400 / period)); // many periods: finer resolution
+      const score = (lag) => { let s = 0; for (let i = 0; i < 16000; i++) s += x[i] * x[i + lag]; return s; };
+      const mid = Math.round(period * turns);
+      const reach = Math.max(2, Math.ceil(period * 0.3));
+      let best = mid;
+      for (let l = mid - reach; l <= mid + reach; l++) if (score(l) > score(best)) best = l;
+      const [a, b, c] = [score(best - 1), score(best), score(best + 1)];
+      const lag = best + (0.5 * (a - c)) / (a - 2 * b + c);
+      const cents = 1200 * Math.log2((period * turns) / lag);
+      assert.ok(Math.abs(cents) < 6, `${kind} ${noteName(midi)} is ${cents.toFixed(1)} cents off`);
+    }
+  }
+});

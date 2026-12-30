@@ -1,0 +1,110 @@
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("vendor/font/instrument-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --ground: #120d0f;
+  --raised: #241a1c;
+  --line: #45353a;
+  --ink: #fff4e8;
+  --soft: #cbb8ae;
+  --ember: #ffba68;
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 16px/1.5 "Instrument Sans", system-ui, sans-serif;
+  overflow: hidden;
+}
+
+#camera { position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
+
+/* Start screen */
+#intro {
+  position: fixed; inset: 0; overflow: auto;
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding: 24px max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  touch-action: pan-y; /* a sideways swipe still strums the strings behind the text */
+}
+#intro > * { flex: none; max-width: 27rem; }
+h1 { margin: auto 0 0; /* bottom-aligned, but scrolls when the screen is short */ font-size: clamp(60px, 11vw, 128px); line-height: 0.95; font-weight: 600; letter-spacing: -0.045em; }
+.lead { margin: 10px 0 18px; font-size: 19px; line-height: 1.35; text-wrap: balance; }
+dl { margin: 0 0 22px; display: grid; gap: 8px; }
+dl div { display: grid; grid-template-columns: 4rem 1fr; }
+dt { font-weight: 600; color: var(--ember); }
+dd { margin: 0; color: var(--soft); }
+#problem:empty { display: none; }
+#problem { margin: 14px 0 0; }
+.note { margin: 14px 0 0; font-size: 14px; color: var(--soft); }
+
+button, select, a { font: inherit; color: inherit; }
+.primary, .plain {
+  display: inline-block; min-height: 48px; padding: 11px 24px;
+  border: 0; border-radius: 10px; font-weight: 600; text-decoration: none; text-align: center; cursor: pointer;
+}
+.primary { background: var(--ember); color: #2a1505; font-variant-numeric: tabular-nums; }
+.primary:hover { background: #ffcb8c; }
+.primary:disabled { background: #6d5138; color: var(--ink); cursor: progress; }
+.plain { background: var(--raised); }
+.plain:hover { background: var(--line); }
+:focus-visible { outline: 3px solid #bedeff; outline-offset: 2px; }
+
+/* Playing */
+#dock, #hint { display: none; }
+.live #intro { display: none; }
+.live #stage {
+  height: calc(100% - 76px - env(safe-area-inset-bottom));
+}
+.live #dock {
+  position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: 6px;
+  height: calc(76px + env(safe-area-inset-bottom)); padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+}
+#dock button {
+  width: 84px; border: 0; border-radius: 10px; background: none; cursor: pointer;
+  display: grid; place-items: center; align-content: center; gap: 3px; font-size: 13px;
+}
+#dock button:hover:enabled { background: var(--raised); }
+#dock button:disabled { opacity: 0.35; cursor: default; }
+#dock svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#dock .dot { fill: #ff5a3c; stroke: none; }
+.recording #record { background: #ff5a3c; color: #260702; }
+.recording #record:hover { background: #ff7a60 !important; }
+.recording #dock .dot { fill: currentColor; }
+.live #hint {
+  position: fixed; inset: auto 16px calc(92px + env(safe-area-inset-bottom)); display: block;
+  margin: 0; text-align: center; text-wrap: balance; font-size: 19px; font-weight: 600; text-shadow: 0 1px 10px #000, 0 0 3px #000;
+  pointer-events: none;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .live #stage { width: calc(100% - 92px - env(safe-area-inset-right)); height: 100%; }
+  .live #dock { inset: 0 0 0 auto; height: auto; flex-direction: column; padding: 8px calc(4px + env(safe-area-inset-right)) 8px 4px; }
+  #dock button { min-height: 60px; }
+  .live #hint { bottom: 20px; right: 100px; }
+  h1 { font-size: 48px; }
+  .lead { margin: 4px 0 10px; font-size: 16px; }
+  dl { margin-bottom: 14px; gap: 4px; }
+  dl, .note { font-size: 14px; }
+  #intro { padding-block: 14px; }
+  #intro > * { max-width: 24rem; }
+}
+
+dialog {
+  width: min(26rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
+  padding: 22px; border: 0; border-radius: 16px; background: #1b1416; color: var(--ink);
+}
+dialog::backdrop { background: rgb(8 5 6 / 0.6); }
+h2 { margin: 0 0 12px; font-size: 22px; line-height: 1.2; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; border-bottom: 1px solid var(--line); }
+.row select { max-width: 15rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+.row input { width: 24px; height: 24px; accent-color: var(--ember); }
+#settings .primary { width: 100%; margin-top: 20px; }
+#clip { display: block; width: 100%; max-height: 58dvh; border-radius: 10px; background: #000; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
