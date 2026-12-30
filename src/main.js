@@ -55,7 +55,7 @@ export const instrument = new Instrument(scaleTones(settings.scale, settings.mod
     const { x, y } = e.at ?? centre;
     renderer.shockwave(x, y, instrument.cleared);
     sound.stopAll();
-    renderer.log('palms together', '→ clear all');
+    renderer.log('clap', '→ clear all');
   }
   refreshButtons();
 });
@@ -96,7 +96,7 @@ function frame() {
   else idle(now);
   renderer.draw(now, {
     video: live && video.readyState >= 2 ? video : null,
-    strings: instrument.strings, hands, clearing: instrument.clearing,
+    strings: instrument.strings, hands,
   });
   requestAnimationFrame(frame);
 }

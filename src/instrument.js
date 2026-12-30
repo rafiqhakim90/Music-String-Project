@@ -1,5 +1,6 @@
 // The strings and the rules for making, tuning, plucking and clearing them. No DOM, no audio.
 
+import { ClapDetector } from './clap.js';
 import { lengthToIndex } from './scales.js';
 
 const MIN_LENGTH = 0.07; // let go of anything shorter and it is gone
@@ -10,7 +11,7 @@ const PULL_RADIUS = 0.25; // two hands this close are about to pull a new string
 const MIN_FLICK = 0.45; // ref units per second
 const REPLUCK_MS = 85;
 const MUTE_AFTER_RELEASE_MS = 300; // the hand that let go must not pluck on its way out
-const CLEAR_HOLD_MS = 500;
+const QUIET_AFTER_CLAP_MS = 500; // hands coming apart must not pluck or pull
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -27,7 +28,8 @@ export function crossing(p, q, a, b) {
 
 export class Instrument {
   strings = [];
-  clearing = null; // { x, y, progress } while the palms are together
+  #clap = new ClapDetector();
+  #quietUntil = -Infinity;
 
   /** `emit(type, detail)`: pull, grab, retune, pluck, release, remove, clear, restore. */
   constructor(tones, emit = () => {}) {
@@ -36,7 +38,6 @@ export class Instrument {
     this.nextId = 1;
     this.mutedUntil = new Map(); // hand id -> ms
     this.cleared = null;
-    this.together = null;
     this.reaching = new Map(); // hand id -> { s, end } it pinched next to
   }
 
@@ -64,15 +65,19 @@ export class Instrument {
   }
 
   update(hands, t) {
+    const clap = this.#clap.update(hands, t);
+    if (clap) {
+      this.#quietUntil = t + QUIET_AFTER_CLAP_MS;
+      this.clear(clap);
+    }
     this.#dropLostGrips(hands, t);
     this.#updateGrips(hands, t);
     for (const h of hands) h.holding = this.strings.some((s) => s.grips.a === h.id || s.grips.b === h.id);
     for (const h of hands) {
-      if (h.present && h.lastTip && !h.holding && t >= (this.mutedUntil.get(h.id) ?? 0)) {
+      if (t >= this.#quietUntil && h.present && h.lastTip && !h.holding && t >= (this.mutedUntil.get(h.id) ?? 0)) {
         this.sweep(h.lastTip, h.tip, h.dt, t);
       }
     }
-    this.#updateClear(hands, t);
   }
 
   /** A fingertip moved p -> q in dt seconds: pluck whatever it crossed, in order. */
@@ -105,7 +110,9 @@ export class Instrument {
 
   clear(at = null) {
     if (!this.strings.length) return;
-    this.cleared = this.strings.map((s) => ({ ...s, grips: { a: null, b: null } }));
+    this.cleared = this.strings
+      .filter((s) => s.placed || (s.grips.a === null && s.grips.b === null)) // not one half-pulled
+      .map((s) => ({ ...s, doomed: false, grips: { a: null, b: null } }));
     this.strings = [];
     this.emit('clear', { at });
   }
@@ -145,7 +152,7 @@ export class Instrument {
       if (!isHolding(h)) this.#reach(h, hands, t);
     }
     const free = pinching.filter((h) => !isHolding(h));
-    if (free.length === 2) {
+    if (free.length === 2 && t >= this.#quietUntil && !this.#clap.isRushing(t)) {
       const s = this.addString(free[0].pinch, free[1].pinch);
       s.grips = { a: free[0].id, b: free[1].id };
       this.emit('pull', { string: s });
@@ -205,33 +212,5 @@ export class Instrument {
     }
     s.placed = true;
     this.emit('release', { string: s, t });
-  }
-
-  // Palms together and held: clear. Overlapping hands often merge into one detection,
-  // so a hand that vanishes right beside the other still counts as together.
-  #updateClear(hands, t) {
-    const open = hands.filter((h) => !h.pinching && !h.holding && h.gap > 0.3);
-    if (open.length === 2 && hands.length === 2 && open.every((h) => h.present)) {
-      const [a, b] = open;
-      const near = dist(a.centre, b.centre) / ((a.palm + b.palm) / 2) < 1.9;
-      if (!near) this.together = null;
-      else {
-        this.together ??= { since: t };
-        this.together.x = (a.centre.x + b.centre.x) / 2;
-        this.together.y = (a.centre.y + b.centre.y) / 2;
-      }
-    } else if (!hands.some((h) => h.present) || (hands.length === 2 && hands.every((h) => h.present))) {
-      this.together = null; // no hands, or one of them is pinching
-    }
-
-    const held = this.together ? t - this.together.since : 0;
-    this.clearing = this.together && this.strings.length
-      ? { x: this.together.x, y: this.together.y, progress: Math.min(1, held / CLEAR_HOLD_MS) }
-      : null;
-    if (this.clearing?.progress === 1) {
-      this.clear({ x: this.together.x, y: this.together.y });
-      this.together = null;
-      this.clearing = null;
-    }
   }
 }

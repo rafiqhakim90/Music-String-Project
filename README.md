@@ -11,7 +11,7 @@ An air instrument for your phone's selfie camera or a webcam: pull strings with 
 | Flick your index finger through a string | Pluck. The faster, the louder |
 | Pinch one end of a string and move it | Retune |
 | Pinch one end, bring it to the other end, let go | Remove that string |
-| Hold your palms together for about ½ second | Clear everything (**Undo** brings it back) |
+| Clap | Clear everything (**Undo** brings it back) |
 
 Settings: **Notes** (one string = one note) or **Chords** (one string = a full chord from the scale), 5 scales, 3 sounds,
 hand points and a tracking panel. **Record** saves a video with sound.
@@ -35,12 +35,13 @@ a phone, deploy this folder to any static host (Vercel, Netlify, Cloudflare Page
 | `src/camera.js` | Camera and the MediaPipe model (GPU or CPU, whichever is faster) |
 | `src/hands.js` | Hand identity, smoothing, pinch detection |
 | `src/instrument.js` | String rules: pull, pluck, retune, remove |
+| `src/clap.js` | Clap detection |
 | `src/scales.js` | String length to note or chord |
 | `src/audio.js` | Plucked-string synthesis (Karplus-Strong) |
 | `src/render.js` | Everything drawn on the canvas |
 | `src/recorder.js` | Video recording |
 
-The gesture thresholds (pinch, flick, palms) are constants at the top of `hands.js` and `instrument.js`.
+The gesture thresholds (pinch, flick, clap) are constants at the top of `hands.js`, `instrument.js` and `clap.js`.
 
 Video is processed in the browser and never sent anywhere. `vendor/` holds
 [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision) 1.5.0 (Apache-2.0), the Hand Landmarker

@@ -171,18 +171,64 @@ test('a string survives one bad frame and a short tracking loss', () => {
   assert.ok(!types().includes('release'));
 });
 
-test('palms held together clear everything, and undo brings it back', () => {
+/** Both palms from `from` apart (each side of x = 0.7) to `to`, over `frames` frames. */
+function approach(step, from, to, frames, pinched = false) {
+  for (let i = 1; i <= frames; i++) {
+    const half = from + ((to - from) * i) / frames;
+    step([hand(0.7 - half + 0.12, 0.8, pinched, -1), hand(0.7 + half - 0.12, 0.8, pinched)]);
+  }
+}
+const apart = (half) => [hand(0.7 - half + 0.12, 0.8, false, -1), hand(0.7 + half - 0.12, 0.8, false)];
+
+test('a clap clears everything, and undo brings it back', () => {
+  for (const frames of [4, 7]) {
+    const { instrument, step, pull, types } = rig();
+    pull(0.2, 0.2, 0.7);
+    pull(1.3, 0.2, 0.6);
+    step(apart(0.4), 5);
+    approach(step, 0.4, 0.06, frames);
+    assert.equal(instrument.strings.length, 0, `${frames} frames`);
+    assert.ok(types().includes('clear'));
+    approach(step, 0.06, 0.4, 5);
+    assert.equal(instrument.strings.length, 0);
+    instrument.undo();
+    assert.equal(instrument.strings.length, 2);
+  }
+});
+
+test('a clap still counts when the hands blur and come back as one', () => {
+  const { instrument, step, pull } = rig();
+  pull(0.2, 0.2, 0.7);
+  step(apart(0.4), 5);
+  approach(step, 0.4, 0.2, 3);
+  step([], 3);
+  assert.equal(instrument.strings.length, 1, 'not before they are seen to meet');
+  step([hand(0.7 - 0.12, 0.8, false)], 2);
+  assert.equal(instrument.strings.length, 0);
+});
+
+test('hands that drift together, rest there or pull a string clear nothing', () => {
   const { instrument, step, pull, types } = rig();
   pull(0.2, 0.2, 0.7);
-  pull(0.9, 0.2, 0.6);
-  const together = [hand(0.62, 0.9, false, -1), hand(0.48, 0.9, false)];
-  step(together, 8);
-  assert.equal(instrument.strings.length, 2, 'a brief pass does nothing');
-  step(together, 12);
-  assert.equal(instrument.strings.length, 0);
-  assert.ok(types().includes('clear'));
-  instrument.undo();
-  assert.equal(instrument.strings.length, 2);
+  step(apart(0.4), 5);
+  approach(step, 0.4, 0.08, 24);
+  step(apart(0.08), 60);
+  step([hand(0.7 - 0.12, 0.8, false)], 5);
+  approach(step, 0.08, 0.4, 10);
+  approach(step, 0.4, 0.2, 5); // quick, but only close enough to pinch
+  step(apart(0.2), 20);
+  assert.ok(!types().includes('clear'));
+  assert.equal(instrument.strings.length, 1);
+});
+
+test('one hand flicking at a still one is not a clap', () => {
+  const { instrument, step, pull, types } = rig();
+  pull(0.2, 0.2, 0.7);
+  const still = hand(0.7, 0.8, false);
+  step([hand(0.2, 0.8, false, -1), still], 5);
+  for (const x of [0.32, 0.44, 0.56, 0.68, 0.8, 0.9]) step([hand(x, 0.8, false, -1), still]);
+  assert.ok(!types().includes('clear'));
+  assert.equal(instrument.strings.length, 1);
 });
 
 test('rendered notes are in tune', () => {

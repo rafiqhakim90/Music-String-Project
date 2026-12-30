@@ -97,7 +97,7 @@ export class Renderer {
     this.#sparks.push({ x, y, vx, vy, color, life, age: 0 });
   }
 
-  draw(now, { video, strings, hands, clearing }) {
+  draw(now, { video, strings, hands }) {
     const { ctx, canvas, ref } = this;
     const dt = Math.min(0.05, (now - this.#last) / 1000);
     this.#last = now;
@@ -123,7 +123,6 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter';
     for (const s of strings) this.#drawString(s, now);
     this.#drawEffects(dt);
-    if (clearing) this.#drawClearing(clearing);
     ctx.restore();
 
     ctx.globalCompositeOperation = 'source-over';
@@ -284,15 +283,6 @@ export class Renderer {
       ctx.stroke();
     }
     this.#rings = this.#rings.filter((r) => r.age < 0.7);
-  }
-
-  #drawClearing({ x, y, progress }) {
-    const { ctx } = this;
-    ctx.lineWidth = 0.006;
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath();
-    ctx.arc(x, y, 0.16, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
-    ctx.stroke();
   }
 
   #drawLabel(s) {
