@@ -15,6 +15,9 @@ An air instrument for your phone's selfie camera or a webcam: pull strings with 
 | Pinch one end, bring it to the other end, let go | Remove that string |
 | Clap | Clear everything (**Undo** brings it back) |
 
+Press **Lock** before you perform. Your hands can then only pluck: no new strings, nothing moves, and clapping clears
+nothing. The buttons still work. Press it again to unlock.
+
 Settings:
 
 - **Ready-made strings**: *Runaway intro*, *8 notes* or *4 pop chords*, laid out for two hands. The last two follow the

@@ -307,3 +307,47 @@ test('rendered notes are in tune', () => {
     }
   }
 });
+
+test('locked strings can only be plucked', () => {
+  const { instrument, types, step, pull } = rig();
+  pull(0.5, 0.2, 0.7);
+  const ends = () => JSON.stringify([instrument.strings[0].a, instrument.strings[0].b]);
+  const before = ends();
+  const unwanted = () => types().slice(from).filter((x) => x !== 'pluck');
+  const disturb = () => {
+    step([hand(0.5, 0.2, false)], 10);
+    step([hand(0.5, 0.2, true)], 15); // take one end, and away with it
+    for (let x = 0.5; x < 0.9; x += 0.02) step([hand(x, 0.2, true)]);
+    step([], 30);
+    pull(1.1, 0.2, 0.7); // a second string
+    step(apart(0.4), 5);
+    approach(step, 0.4, 0.06, 5);
+    step([], 30);
+  };
+  instrument.setLocked(true, 0);
+  let from = types().length;
+  disturb();
+  assert.deepEqual(unwanted(), []);
+  assert.equal(instrument.strings.length, 1);
+  assert.equal(ends(), before);
+  from = types().length;
+  step([hand(0.3, 0.5, false)], 5);
+  for (let x = 0.3; x < 0.8; x += 0.06) step([hand(x, 0.5, false)]);
+  assert.deepEqual(types().slice(from), ['pluck']);
+  instrument.setLocked(false, 1e5);
+  step([], 30);
+  from = types().length;
+  disturb();
+  for (const type of ['grab', 'pull', 'clear']) assert.ok(unwanted().includes(type), `unlocked: ${type}`);
+});
+
+test('locking lets go of a string in the hand', () => {
+  const { instrument, types, step, pull } = rig();
+  pull(0.5, 0.2, 0.7);
+  step([hand(0.5, 0.2, false)], 10);
+  step([hand(0.5, 0.2, true)], 15);
+  assert.equal(types().at(-1), 'grab');
+  instrument.setLocked(true, 1e4);
+  assert.deepEqual(instrument.strings[0].grips, { a: null, b: null });
+  assert.equal(types().at(-1), 'release');
+});

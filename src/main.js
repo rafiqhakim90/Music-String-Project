@@ -209,6 +209,11 @@ document.addEventListener('visibilitychange', () => {
 
 function refreshButtons() {
   const { strings, cleared } = instrument;
+  if (!strings.length) instrument.locked = false; // nothing left to protect
+  document.body.classList.toggle('locked', instrument.locked);
+  $('lock-label').textContent = instrument.locked ? 'Locked' : 'Lock';
+  $('lock').disabled = !strings.length;
+  renderer.locked = instrument.locked;
   $('undo').disabled = !strings.length && !cleared;
   $('clear').disabled = !strings.length;
   $('hint').hidden = strings.length > 0;
@@ -240,6 +245,10 @@ async function toggleRecording() {
 $('start').addEventListener('click', start);
 $('undo').addEventListener('click', () => { instrument.undo(); refreshButtons(); });
 $('clear').addEventListener('click', () => instrument.clear());
+$('lock').addEventListener('click', () => {
+  instrument.setLocked(!instrument.locked, performance.now());
+  refreshButtons();
+});
 $('record').hidden = !canRecord();
 $('record').addEventListener('click', toggleRecording);
 $('open-settings').addEventListener('click', () => $('settings').showModal());

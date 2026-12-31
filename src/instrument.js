@@ -31,6 +31,7 @@ export function crossing(p, q, a, b) {
 
 export class Instrument {
   strings = [];
+  locked = false; // hands can only pluck: no pulling, grabbing or clapping away
   #clap = new ClapDetector();
   #thumbPluckedAt = new Map(); // hand id -> time
   #quietUntil = -Infinity;
@@ -106,14 +107,28 @@ export class Instrument {
     return s;
   }
 
+  /** Locking makes the hands let go of whatever they hold. */
+  setLocked(locked, t) {
+    this.locked = locked;
+    this.reaching.clear();
+    if (!locked) return;
+    for (const s of [...this.strings]) {
+      for (const end of ['a', 'b']) {
+        if (s.grips[end] === null) continue;
+        this.mutedUntil.set(s.grips[end], t + MUTE_AFTER_RELEASE_MS);
+        this.#letGo(s, end, t);
+      }
+    }
+  }
+
   update(hands, t) {
     const clap = this.#clap.update(hands, t);
-    if (clap) {
+    if (clap && !this.locked) {
       this.#quietUntil = t + QUIET_AFTER_CLAP_MS;
       this.clear(clap);
     }
     this.#dropLostGrips(hands, t);
-    this.#updateGrips(hands, t);
+    if (!this.locked) this.#updateGrips(hands, t);
     for (const h of hands) h.holding = this.strings.some((s) => s.grips.a === h.id || s.grips.b === h.id);
     for (const h of hands) {
       if (t >= this.#quietUntil && h.present && h.lastTip && !h.holding && t >= (this.mutedUntil.get(h.id) ?? 0)) {

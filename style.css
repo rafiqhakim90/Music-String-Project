@@ -74,6 +74,9 @@ button, select, a { font: inherit; color: inherit; }
 #dock button:hover:enabled { background: var(--raised); }
 #dock button:disabled { opacity: 0.35; cursor: default; }
 #dock svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#lock .shut, .locked #lock .open { display: none; }
+.locked #lock .shut { display: inline; }
+.locked #lock, .locked #lock:hover:enabled { background: var(--ember); color: #2a1505; }
 #dock .dot { fill: #ff5a3c; stroke: none; }
 .recording #record { background: #ff5a3c; color: #260702; }
 .recording #record:hover { background: #ff7a60 !important; }

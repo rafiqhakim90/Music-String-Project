@@ -22,6 +22,7 @@ const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 export class Renderer {
   showHands = true;
   showLog = false;
+  locked = false;
   stats = { fps: 0, ms: 0, hands: 0 };
   #sparks = [];
   #flashes = [];
@@ -147,6 +148,7 @@ export class Renderer {
       ctx.arc(p.x, p.y, 0.0036, 0, 7);
     }
     ctx.fill();
+    if (this.locked) return; // a pinch does nothing now
     // The ring between thumb and index closes as they meet.
     ctx.beginPath();
     ctx.arc(h.pinch.x, h.pinch.y, h.pinching ? 0.009 : 0.012 + 0.012 * Math.min(1, h.gap), 0, 7);
