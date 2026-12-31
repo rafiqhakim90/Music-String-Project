@@ -1,57 +1,86 @@
-// String length -> note. Lengths are in "ref units": 1 = the short side of the camera frame.
+// What a string can play. A tone is { name, notes, heat }: `notes` are the MIDI notes that
+// sound together and `heat` (0..1) sets the colour.
 
-const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
-
+const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
 // `parent` is the seven-note scale that chords are built from.
 export const SCALES = {
-  minorPent: { label: 'Minor pentatonic (G)', root: 7, steps: [0, 3, 5, 7, 10], parent: MINOR },
-  hirajoshi: { label: 'Hirajoshi (C)', root: 0, steps: [0, 2, 3, 7, 8], parent: MINOR },
-  majorPent: { label: 'Major pentatonic (C)', root: 0, steps: [0, 2, 4, 7, 9], parent: MAJOR },
-  major: { label: 'Major (C)', root: 0, steps: MAJOR, parent: MAJOR },
-  minor: { label: 'Minor (A)', root: 9, steps: MINOR, parent: MINOR },
+  major: { label: 'Major', steps: MAJOR, parent: MAJOR },
+  minor: { label: 'Minor', steps: MINOR, parent: MINOR },
+  majorPent: { label: 'Major pentatonic', steps: [0, 2, 4, 7, 9], parent: MAJOR },
+  minorPent: { label: 'Minor pentatonic', steps: [0, 3, 5, 7, 10], parent: MINOR },
+  hirajoshi: { label: 'Hirajoshi', steps: [0, 2, 3, 7, 8], parent: MINOR },
+  chromatic: { label: 'All 12 notes', steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], parent: MAJOR },
 };
 
 export const MODES = { nota: { label: 'Notes (melody)' }, chord: { label: 'Chords (backing)' } };
 
+export const CHORDS = {
+  major: { label: 'Major', suffix: '', steps: [0, 4, 7] },
+  minor: { label: 'Minor', suffix: 'm', steps: [0, 3, 7] },
+  seven: { label: '7', suffix: '7', steps: [0, 4, 7, 10] },
+  maj7: { label: 'maj7', suffix: 'maj7', steps: [0, 4, 7, 11] },
+  min7: { label: 'm7', suffix: 'm7', steps: [0, 3, 7, 10] },
+  sus2: { label: 'sus2', suffix: 'sus2', steps: [0, 2, 7] },
+  sus4: { label: 'sus4', suffix: 'sus4', steps: [0, 5, 7] },
+  add9: { label: 'add9', suffix: 'add9', steps: [0, 4, 7, 14] },
+  six: { label: '6', suffix: '6', steps: [0, 4, 7, 9] },
+  dim: { label: 'dim', suffix: 'dim', steps: [0, 3, 6] },
+  aug: { label: 'aug', suffix: 'aug', steps: [0, 4, 8] },
+  power: { label: '5 (power)', suffix: '5', steps: [0, 7] },
+};
+
 const LOW = 50; // D3
-const HIGH = 86; // D6
+const HIGH = 88; // E6
 const LOW_CHORD = 43; // G2, the lowest chord root
 const SHORT = 0.06; // this length or less plays the highest note
 const LONG = 0.75; // this length or more plays the lowest
 
-export const noteName = (midi) => NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 export const noteHz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
-/** Every playable MIDI note of a scale, low to high. */
-export function scaleNotes(key) {
-  const { root, steps } = SCALES[key];
-  const notes = [];
-  for (let m = LOW; m <= HIGH; m++) if (steps.includes((m - root + 120) % 12)) notes.push(m);
-  return notes;
+/** Note names as musicians write them in this key: D# in E major, Eb in G minor. */
+export function noteNames(key, scale) {
+  if (scale === 'chromatic') return SHARPS;
+  const relativeMajor = SCALES[scale].parent === MINOR ? (key + 3) % 12 : key;
+  return [1, 3, 5, 8, 10].includes(relativeMajor) ? FLATS : SHARPS;
 }
 
-/**
- * What each string length can play, low to high: { name, notes, heat }.
- * `notes` are the MIDI notes that sound together; `heat` (0..1) sets the colour.
- */
-export function scaleTones(key, mode) {
+export const noteTone = (midi, names) => ({
+  name: names[midi % 12] + (Math.floor(midi / 12) - 1),
+  notes: [midi],
+  heat: Math.min(1, Math.max(0, (midi - LOW) / (HIGH - LOW))),
+});
+
+/** `root` is 0..11. The notes are spread like a guitar: low root and fifth, then the chord. */
+export function chordTone(root, type, names) {
+  const { suffix, steps } = CHORDS[type];
+  const low = LOW_CHORD + ((root - LOW_CHORD + 120) % 12);
+  return {
+    name: names[root] + suffix,
+    notes: [low, low + steps.find((s) => s >= 6 && s <= 8), ...steps.map((s) => low + 12 + s)],
+    heat: (low - LOW_CHORD) / 11,
+  };
+}
+
+/** The tones a string can have by its length, low to high. */
+export function scaleTones(key, scale, mode) {
+  const names = noteNames(key, scale);
+  const { steps, parent } = SCALES[scale];
   if (mode !== 'chord') {
-    return scaleNotes(key).map((m) => ({ name: noteName(m), notes: [m], heat: (m - LOW) / (HIGH - LOW) }));
+    const tones = [];
+    for (let m = LOW; m <= HIGH; m++) if (steps.includes((m - key + 120) % 12)) tones.push(noteTone(m, names));
+    return tones;
   }
-  const { root, parent } = SCALES[key];
-  const home = LOW_CHORD + ((root - LOW_CHORD + 120) % 12); // the longest string plays the home chord
-  const chords = parent.map((step, i) => {
+  // The longest string plays the home chord. The diminished chord is left out: strummed by
+  // accident it sounds like a mistake. Any chord can still be picked by tapping a string.
+  return parent.flatMap((step, i) => {
     const above = (n) => parent[(i + n) % 7] + (i + n >= 7 ? 12 : 0) - step;
-    return { root: home + step, third: above(2), fifth: above(4) };
-  }).filter((c) => c.fifth === 7); // leave out the diminished chord: it sounds like a mistake
-  return chords.map(({ root: r, third, fifth }, i) => ({
-    name: NAMES[r % 12] + (third === 3 ? 'm' : ''),
-    notes: [r, r + fifth, r + 12, r + 12 + third, r + 12 + fifth], // spread like a guitar
-    heat: i / (chords.length - 1),
-  }));
+    if (above(4) !== 7) return [];
+    return [chordTone((key + step) % 12, above(2) === 3 ? 'minor' : 'major', names)];
+  }).map((tone, i, all) => ({ ...tone, heat: i / (all.length - 1) }));
 }
 
 /**

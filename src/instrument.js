@@ -9,7 +9,10 @@ const GRAB_RADIUS = 0.07;
 const GRAB_MS = 160; // a grab stays put this long; a pinch that plucks through is gone sooner
 const PULL_RADIUS = 0.25; // two hands this close are about to pull a new string
 const MIN_FLICK = 0.45; // ref units per second
+const MIN_THUMB_FLICK = 1; // a resting thumb drifts more than a fingertip
 const REPLUCK_MS = 85;
+const THUMB_SWING_MS = 200; // one thumb swing plucks one string, even if it overshoots
+const OTHER_FINGER_MS = 350; // thumb and index of one hand passing the same string: one pluck
 const MUTE_AFTER_RELEASE_MS = 300; // the hand that let go must not pluck on its way out
 const QUIET_AFTER_CLAP_MS = 500; // hands coming apart must not pluck or pull
 
@@ -29,6 +32,7 @@ export function crossing(p, q, a, b) {
 export class Instrument {
   strings = [];
   #clap = new ClapDetector();
+  #thumbPluckedAt = new Map(); // hand id -> time
   #quietUntil = -Infinity;
 
   /** `emit(type, detail)`: pull, grab, retune, pluck, release, remove, clear, restore. */
@@ -44,9 +48,46 @@ export class Instrument {
   setTones(tones) {
     this.tones = tones;
     for (const s of [...this.strings, ...(this.cleared ?? [])]) {
+      if (s.fixed) continue;
       s.index = lengthToIndex(dist(s.a, s.b), tones.length);
       s.tone = tones[s.index];
     }
+  }
+
+  /** Give a string a tone of its own, whatever its length. */
+  tune(s, tone) {
+    s.tone = tone;
+    s.fixed = true;
+  }
+
+  /** Swap all strings for ready-made ones: [{ a, b, tone }]. Undo brings the old ones back. */
+  load(layout) {
+    const before = this.strings;
+    this.strings = [];
+    for (const { a, b, tone } of layout) {
+      const s = this.addString(a, b);
+      this.tune(s, tone);
+      s.placed = true;
+    }
+    this.cleared = before.length ? before.map((s) => ({ ...s, doomed: false, grips: { a: null, b: null } })) : null;
+  }
+
+  remove(s) {
+    this.cleared = this.strings.map((x) => ({ ...x, grips: { a: null, b: null } }));
+    this.strings = this.strings.filter((x) => x !== s);
+    this.emit('remove', { string: s });
+  }
+
+  /** The string nearest to a point, within `reach`. */
+  stringAt(point, reach) {
+    let best = null;
+    for (const s of this.strings) {
+      const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
+      const u = Math.min(1, Math.max(0, ((point.x - s.a.x) * dx + (point.y - s.a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(point.x - s.a.x - dx * u, point.y - s.a.y - dy * u);
+      if (d < reach && (!best || d < best.d)) best = { s, d };
+    }
+    return best?.s ?? null;
   }
 
   addString(a, b) {
@@ -55,6 +96,7 @@ export class Instrument {
       id: this.nextId++, a: { ...a }, b: { ...b },
       grips: { a: null, b: null }, // hand ids
       index, tone: this.tones[index], pluckedAt: -Infinity,
+      fixed: false, // has a tone of its own, so its length no longer matters
       placed: false, // let go at least once
       doomed: false, // so short that letting go removes it
     };
@@ -75,22 +117,31 @@ export class Instrument {
     for (const h of hands) h.holding = this.strings.some((s) => s.grips.a === h.id || s.grips.b === h.id);
     for (const h of hands) {
       if (t >= this.#quietUntil && h.present && h.lastTip && !h.holding && t >= (this.mutedUntil.get(h.id) ?? 0)) {
-        this.sweep(h.lastTip, h.tip, h.dt, t);
+        this.sweep(h.lastTip, h.tip, h.dt, t, { hand: h.id, finger: 'index' });
+        for (const { from, dt } of h.thumbSwings) this.sweep(from, h.thumb, dt, t, { hand: h.id, finger: 'thumb' });
       }
     }
   }
 
   /** A fingertip moved p -> q in dt seconds: pluck whatever it crossed, in order. */
-  sweep(p, q, dt, t) {
+  sweep(p, q, dt, t, by = { hand: null, finger: 'pointer' }) {
     const speed = dist(p, q) / dt;
-    if (speed < MIN_FLICK) return;
+    if (speed < (by.finger === 'thumb' ? MIN_THUMB_FLICK : MIN_FLICK)) return;
+    const isThumb = by.finger === 'thumb';
+    if (isThumb && t - (this.#thumbPluckedAt.get(by.hand) ?? -Infinity) < THUMB_SWING_MS) return;
     this.strings
       .map((s) => ({ s, hit: crossing(p, q, s.a, s.b) }))
-      .filter(({ s, hit }) => hit && t - s.pluckedAt > REPLUCK_MS)
+      .filter(({ s, hit }) => {
+        const other = s.pluckedBy?.hand === by.hand && s.pluckedBy.finger !== by.finger;
+        const during = s.pluckedAt > t - dt * 1000 + 1; // already counted along this very path
+        return hit && !during && t - s.pluckedAt > (other ? OTHER_FINGER_MS : REPLUCK_MS);
+      })
       .sort((x, y) => x.hit.along - y.hit.along)
+      .slice(0, isThumb ? 1 : undefined)
       .forEach(({ s, hit }) => {
+        if (isThumb) this.#thumbPluckedAt.set(by.hand, t);
         this.#pluck(s, {
-          at: hit.at, side: hit.side, speed, t,
+          by, at: hit.at, side: hit.side, speed, t,
           strength: Math.min(1, 0.35 + speed / 5),
           delay: Math.min(0.05, hit.along * dt),
         });
@@ -119,6 +170,7 @@ export class Instrument {
 
   #pluck(s, detail) {
     s.pluckedAt = detail.t;
+    s.pluckedBy = detail.by;
     this.emit('pluck', { string: s, ...detail });
   }
 
@@ -165,6 +217,7 @@ export class Instrument {
         if (h) s[end] = { ...h.pinch };
       }
       s.doomed = s.placed && dist(s.a, s.b) < MIN_LENGTH;
+      if (s.fixed) continue;
       const index = lengthToIndex(dist(s.a, s.b), this.tones.length, s.index);
       if (index !== s.index) {
         s.index = index;

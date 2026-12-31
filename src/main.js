@@ -4,17 +4,20 @@ import { HandTracker } from './hands.js';
 import { Instrument } from './instrument.js';
 import { canRecord, startRecording } from './recorder.js';
 import { Renderer } from './render.js';
-import { MODES, SCALES, scaleTones } from './scales.js';
+import { LAYOUTS, layStrings } from './layouts.js';
+import { CHORDS, chordTone, MODES, noteNames, noteTone, SCALES, scaleTones } from './scales.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const video = $('camera');
 
-const settings = { mode: 'nota', scale: 'minorPent', sound: 'gitar', hands: true, log: false };
+const settings = { mode: 'nota', key: null, scale: 'minorPent', sound: 'gitar', hands: true, log: false };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('tali') ?? '{}'));
 } catch { /* private mode: defaults are fine */ }
 if (!SCALES[settings.scale]) settings.scale = 'minorPent';
+// Before there was a key setting, each scale came with its own.
+if (!(settings.key >= 0 && settings.key < 12) || settings.key === null) settings.key = { minorPent: 7, minor: 9 }[settings.scale] ?? 0;
 if (!MODES[settings.mode]) settings.mode = 'nota';
 if (!SOUNDS[settings.sound]) settings.sound = 'gitar';
 
@@ -26,15 +29,16 @@ let live = false;
 let detect = null;
 
 const pan = (s) => ((s.a.x + s.b.x) / 2 / (canvas.width / renderer.ref)) * 2 - 1;
+const currentTones = () => scaleTones(settings.key, settings.scale, settings.mode);
 const px = (units) => Math.round(units * renderer.ref);
 
-export const instrument = new Instrument(scaleTones(settings.scale, settings.mode), (type, e) => {
+export const instrument = new Instrument(currentTones(), (type, e) => {
   const s = e.string;
   const n = s && instrument.strings.indexOf(s) + 1;
   if (type === 'pluck') {
     sound.play(s.tone, { strength: e.strength, pan: pan(s), voice: s.id, delay: e.delay, upward: e.side < 0 });
     renderer.pluck(e);
-    renderer.log(`flick ${px(e.speed)} px/s`, `→ play ${s.tone.name}`, s.tone);
+    renderer.log(`${e.by.finger} ${px(e.speed)} px/s`, `→ play ${s.tone.name}`, s.tone);
   } else if (type === 'pull') {
     renderer.log('both hands pinch', '→ pull a string');
   } else if (type === 'grab') {
@@ -128,20 +132,24 @@ function idle(now) {
 
 // The mouse or a finger on the screen can pluck too, before and during play.
 const pointers = new Map();
-addEventListener('pointermove', (e) => {
+let pressedAt = null;
+function toStage(e) {
   const box = canvas.getBoundingClientRect();
   const fit = Math.min(box.width / canvas.width, box.height / canvas.height); // object-fit: contain
-  const point = {
+  return {
     x: (e.clientX - box.left - (box.width - canvas.width * fit) / 2) / fit / renderer.ref,
     y: (e.clientY - box.top - (box.height - canvas.height * fit) / 2) / fit / renderer.ref,
-    t: performance.now(),
   };
+}
+addEventListener('pointermove', (e) => {
+  const point = { ...toStage(e), t: performance.now() };
   const last = pointers.get(e.pointerId);
   pointers.set(e.pointerId, point);
   if (last && point.t - last.t < 120) {
     instrument.sweep(last, point, Math.max(0.004, (point.t - last.t) / 1000), point.t);
   }
 });
+addEventListener('pointerdown', (e) => { pressedAt = toStage(e); });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => pointers.delete(e.pointerId));
 addEventListener('click', () => {
   const first = !sound.ctx;
@@ -245,11 +253,71 @@ for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 }
 
+// ---- Ready-made strings, and picking any note or chord for one string ----
+
+for (const [id, { label }] of Object.entries(LAYOUTS)) {
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'plain', textContent: label });
+  button.addEventListener('click', () => {
+    const { width, height } = canvas;
+    instrument.load(layStrings(id, settings.key, settings.scale, width / renderer.ref, height / renderer.ref));
+    if (sound.ctx) sound.prepare(instrument.strings.map((s) => s.tone));
+    $('settings').close();
+    refreshButtons();
+  });
+  $('layouts').append(button);
+}
+
+const KEYS = ['C', 'C#/Db', 'D', 'D#/Eb', 'E', 'F', 'F#/Gb', 'G', 'G#/Ab', 'A', 'A#/Bb', 'B'].map((label) => ({ label }));
+const pick = { string: null, root: 0, type: 'note', octave: 4 };
+
+function choices(id, options, field) {
+  $(id).replaceChildren(...options.map(([value, label]) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+    button.setAttribute('aria-pressed', pick[field] === value);
+    button.addEventListener('click', () => {
+      pick[field] = value;
+      const names = noteNames(settings.key, settings.scale);
+      const { string, root, type, octave } = pick;
+      instrument.tune(string, type === 'note' ? noteTone(12 * (octave + 1) + root, names) : chordTone(root, type, names));
+      sound.play(string.tone, { strength: 0.7, voice: string.id });
+      drawTuner();
+    });
+    return button;
+  }));
+}
+
+function drawTuner() {
+  $('tune-title').textContent = pick.string.tone.name;
+  choices('tune-root', KEYS.map(({ label }, i) => [i, label]), 'root');
+  choices('tune-type', [['note', 'One note'], ...Object.entries(CHORDS).map(([id, c]) => [id, c.label])], 'type');
+  choices('tune-octave', [2, 3, 4, 5, 6].map((n) => [n, String(n)]), 'octave');
+  $('octave-row').hidden = pick.type !== 'note';
+}
+
+canvas.addEventListener('click', (e) => {
+  const point = toStage(e);
+  const strummed = pressedAt && Math.hypot(point.x - pressedAt.x, point.y - pressedAt.y) > 0.03;
+  const string = live && !strummed && instrument.stringAt(point, 0.05);
+  if (!string) return;
+  const { notes } = string.tone;
+  const names = noteNames(settings.key, settings.scale);
+  pick.string = string;
+  pick.root = notes[0] % 12;
+  pick.octave = notes.length > 1 ? 4 : Math.floor(notes[0] / 12) - 1;
+  pick.type = notes.length > 1 ? Object.keys(CHORDS).find((id) => chordTone(pick.root, id, names).notes.join() === notes.join()) : 'note';
+  drawTuner();
+  $('tuner').showModal();
+});
+$('tune-remove').addEventListener('click', () => {
+  $('tuner').close();
+  instrument.remove(pick.string);
+});
+
 function applySettings() {
   renderer.showHands = settings.hands;
   renderer.showLog = settings.log;
   sound.kind = settings.sound;
-  instrument.setTones(scaleTones(settings.scale, settings.mode));
+  instrument.setTones(currentTones());
   if (sound.ctx) sound.prepare(instrument.tones);
 }
 function bindSelect(id, options, key) {
@@ -257,13 +325,14 @@ function bindSelect(id, options, key) {
   $(id).value = settings[key];
 }
 bindSelect('mode', MODES, 'mode');
+bindSelect('key', KEYS, 'key');
 bindSelect('scale', SCALES, 'scale');
 bindSelect('sound', SOUNDS, 'sound');
 $('show-hands').checked = settings.hands;
 $('show-log').checked = settings.log;
 $('settings').addEventListener('change', () => {
   Object.assign(settings, {
-    mode: $('mode').value, scale: $('scale').value, sound: $('sound').value,
+    mode: $('mode').value, key: Number($('key').value), scale: $('scale').value, sound: $('sound').value,
     hands: $('show-hands').checked, log: $('show-log').checked,
   });
   try { localStorage.setItem('tali', JSON.stringify(settings)); } catch { /* see above */ }

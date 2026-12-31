@@ -1,6 +1,6 @@
 # Tali
 
-An air instrument for your phone's selfie camera or a webcam: pull strings with both hands, pluck them with a finger.
+An air instrument for your phone's selfie camera or a webcam: pull strings with both hands, pluck them with a finger or thumb.
 ("Tali" is Malay for string.)
 
 ## How to play
@@ -9,12 +9,35 @@ An air instrument for your phone's selfie camera or a webcam: pull strings with 
 | --- | --- |
 | Pinch with both hands, move them apart, let go | A new string. The longer it is, the lower the note |
 | Flick your index finger through a string | Pluck. The faster, the louder |
+| Hold your hand still and swing the thumb across a string, down or up | Pluck |
+| Tap a string on the screen | Choose its exact note or chord, or remove it |
 | Pinch one end of a string and move it | Retune |
 | Pinch one end, bring it to the other end, let go | Remove that string |
 | Clap | Clear everything (**Undo** brings it back) |
 
-Settings: **Notes** (one string = one note) or **Chords** (one string = a full chord from the scale), 5 scales, 3 sounds,
-hand points and a tracking panel. **Record** saves a video with sound.
+Settings:
+
+- **Ready-made strings**: *Runaway intro*, *8 notes* or *4 pop chords*, laid out for two hands. The last two follow the
+  key and scale.
+- **Mode**: *Notes* (one string = one note) or *Chords* (one string = a full chord from the scale).
+- **Key** and **Scale**: 12 keys, 6 scales including *All 12 notes*.
+- 4 sounds, hand points and a tracking panel.
+
+Length only picks from the key and scale, so nothing sounds wrong by accident. For anything else, tap a string: all 12
+roots, 12 chord types (major, minor, 7, maj7, m7, sus2, sus4, add9, 6, dim, aug, power) and single notes from C2 to B6.
+A string tuned this way keeps its tone when you move it. **Record** saves a video with sound.
+
+### Runaway intro
+
+Settings → Sound: *Piano*, then Ready-made strings: *Runaway intro*. Left column, top to bottom: E6, D#6, C#6, A5. Right
+column: E5, D#5, C#5, G#5. Keep one hand at each edge and pluck with the thumbs, evenly and slowly:
+
+| Left thumb | Right thumb |
+| --- | --- |
+| E6 E6 E6 | E5 |
+| D#6 D#6 D#6 | D#5 |
+| C#6 C#6 C#6 | C#5 |
+| A5 A5 | G#5 |
 
 Tip: prop the phone up, sit 60–100 cm from the camera, and keep your face and hands well lit.
 
@@ -36,7 +59,8 @@ a phone, deploy this folder to any static host (Vercel, Netlify, Cloudflare Page
 | `src/hands.js` | Hand identity, smoothing, pinch detection |
 | `src/instrument.js` | String rules: pull, pluck, retune, remove |
 | `src/clap.js` | Clap detection |
-| `src/scales.js` | String length to note or chord |
+| `src/scales.js` | Keys, scales and chords; string length to tone |
+| `src/layouts.js` | Ready-made strings |
 | `src/audio.js` | Plucked-string synthesis (Karplus-Strong) |
 | `src/render.js` | Everything drawn on the canvas |
 | `src/recorder.js` | Video recording |

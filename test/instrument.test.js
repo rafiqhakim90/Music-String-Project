@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { renderNote, SOUNDS } from '../src/audio.js';
 import { HandTracker } from '../src/hands.js';
 import { crossing, Instrument } from '../src/instrument.js';
-import { lengthToIndex, noteHz, noteName, SCALES, scaleNotes, scaleTones } from '../src/scales.js';
+import { LAYOUTS, layStrings } from '../src/layouts.js';
+import { CHORDS, chordTone, lengthToIndex, noteHz, noteNames, noteTone, SCALES, scaleTones } from '../src/scales.js';
 
 const FRAME = 1000 / 30;
 
@@ -21,7 +22,7 @@ function hand(x, y, pinched, side = 1) {
 function rig() {
   const events = [];
   const tracker = new HandTracker();
-  const instrument = new Instrument(scaleTones('minorPent', 'nota'), (type, e) => events.push({ type, ...e }));
+  const instrument = new Instrument(scaleTones(7, 'minorPent', 'nota'), (type, e) => events.push({ type, ...e }));
   let t = 0;
   const step = (hands, frames = 1) => {
     for (let i = 0; i < frames; i++) instrument.update(tracker.update(hands, (t += FRAME)), t);
@@ -44,7 +45,7 @@ function rig() {
 
 test('longer strings play lower notes', () => {
   for (const key of Object.keys(SCALES)) {
-    const n = scaleNotes(key).length;
+    const n = scaleTones(0, key, 'nota').length;
     assert.equal(lengthToIndex(0, n), n - 1);
     assert.equal(lengthToIndex(2, n), 0);
     let last = n;
@@ -54,7 +55,6 @@ test('longer strings play lower notes', () => {
       last = i;
     }
   }
-  assert.equal(noteName(58), 'Bb3');
 });
 
 test('a shaky length keeps its note', () => {
@@ -135,16 +135,72 @@ test('dragging one end onto the other removes that string only', () => {
 });
 
 test('chords belong to the key and are named correctly', () => {
-  const names = (key) => scaleTones(key, 'chord').map((c) => c.name);
-  assert.deepEqual(names('major'), ['C', 'Dm', 'Em', 'F', 'G', 'Am']);
-  assert.deepEqual(names('minorPent'), ['Gm', 'Bb', 'Cm', 'Dm', 'Eb', 'F']);
-  assert.deepEqual(names('minor'), ['Am', 'C', 'Dm', 'Em', 'F', 'G']);
-  const am = scaleTones('major', 'chord').at(-1).notes;
+  const names = (key, scale) => scaleTones(key, scale, 'chord').map((c) => c.name);
+  assert.deepEqual(names(0, 'major'), ['C', 'Dm', 'Em', 'F', 'G', 'Am']);
+  assert.deepEqual(names(7, 'minorPent'), ['Gm', 'Bb', 'Cm', 'Dm', 'Eb', 'F']);
+  assert.deepEqual(names(9, 'minor'), ['Am', 'C', 'Dm', 'Em', 'F', 'G']);
+  const am = scaleTones(0, 'major', 'chord').at(-1).notes;
   assert.deepEqual([...new Set(am.map((m) => m % 12))].sort((a, b) => a - b), [0, 4, 9]);
 });
 
+test('notes are spelled for the key', () => {
+  const names = (key, scale) => new Set(scaleTones(key, scale, 'nota').map((t) => t.name.slice(0, -1)));
+  assert.deepEqual(names(4, 'major'), new Set(['D#', 'E', 'F#', 'G#', 'A', 'B', 'C#']));
+  assert.deepEqual(names(7, 'minorPent'), new Set(['D', 'F', 'G', 'Bb', 'C']));
+});
+
+test('every chord of every type has the right notes', () => {
+  for (const [type, { steps }] of Object.entries(CHORDS)) {
+    for (let root = 0; root < 12; root++) {
+      const { notes } = chordTone(root, type, noteNames(0, 'major'));
+      const classes = (list) => [...new Set(list.map((n) => n % 12))].sort((a, b) => a - b);
+      assert.deepEqual(classes(notes), classes(steps.map((s) => root + s)), `${root} ${type}`);
+      assert.equal(notes[0] % 12, root);
+    }
+  }
+});
+
+test('ready-made strings fit the stage and keep their tone', () => {
+  for (const id of Object.keys(LAYOUTS)) {
+    for (const [w, h] of [[1.78, 1], [1, 1.33], [1, 1.78]]) {
+      for (const { a, b, tone } of layStrings(id, 0, 'major', w, h)) {
+        for (const p of [a, b]) assert.ok(p.x > 0.1 && p.x < w - 0.1 && p.y > 0.1 && p.y < h - 0.1);
+        assert.ok(tone.notes.length > 0);
+      }
+    }
+  }
+  const { instrument, pull } = rig();
+  pull(0.5, 0.2, 0.7);
+  instrument.load(layStrings('runaway', 0, 'major', 1.78, 1));
+  instrument.setTones(scaleTones(0, 'major', 'chord'));
+  assert.deepEqual(instrument.strings.map((s) => s.tone.name), ['E6', 'D#6', 'C#6', 'A5', 'E5', 'D#5', 'C#5', 'G#5']);
+  instrument.undo();
+  assert.equal(instrument.strings.length, 1);
+});
+
+test('the thumb plucks both ways, but only when it moves by itself', () => {
+  const { instrument, events, step } = rig();
+  instrument.load([{ a: { x: 0.4, y: 0.5 }, b: { x: 0.9, y: 0.5 }, tone: noteTone(60, noteNames(0, 'major')) }]);
+  const thumbAt = (y, shift = 0) => {
+    const points = hand(0.5, 0.35 + shift, false);
+    points[4] = { x: 0.6, y: y + shift };
+    return points;
+  };
+  const plucks = () => events.filter((e) => e.type === 'pluck').length;
+  step([thumbAt(0.42)], 8);
+  for (const y of [0.46, 0.53, 0.58, 0.6]) step([thumbAt(y)]);
+  assert.equal(plucks(), 1);
+  assert.equal(events.at(-1).by.finger, 'thumb');
+  step([thumbAt(0.6)], 15);
+  for (const y of [0.56, 0.5, 0.45, 0.42]) step([thumbAt(y)]);
+  step([thumbAt(0.42)], 15);
+  assert.equal(plucks(), 2, 'and back up');
+  for (let d = 0; d <= 0.12; d += 0.03) step([thumbAt(0.42, d)]);
+  assert.equal(plucks(), 2, 'the whole hand moving down is not a thumb pluck');
+});
+
 test('every chord has a comfortable range of lengths', () => {
-  const count = scaleTones('major', 'chord').length;
+  const count = scaleTones(0, 'major', 'chord').length;
   const lengths = Array(count).fill(0);
   for (let l = 0.07; l < 0.8; l += 0.001) lengths[lengthToIndex(l, count)] += 0.001;
   for (const range of lengths) assert.ok(range > 0.09, `only ${range.toFixed(3)}`);
@@ -154,7 +210,7 @@ test('switching to chords retunes the strings already there', () => {
   const { instrument, pull } = rig();
   pull(0.5, 0.1, 0.9);
   instrument.clear();
-  instrument.setTones(scaleTones('major', 'chord'));
+  instrument.setTones(scaleTones(0, 'major', 'chord'));
   instrument.undo();
   assert.equal(instrument.strings[0].tone.name, 'C');
 });
@@ -247,7 +303,7 @@ test('rendered notes are in tune', () => {
       const [a, b, c] = [score(best - 1), score(best), score(best + 1)];
       const lag = best + (0.5 * (a - c)) / (a - 2 * b + c);
       const cents = 1200 * Math.log2((period * turns) / lag);
-      assert.ok(Math.abs(cents) < 6, `${kind} ${noteName(midi)} is ${cents.toFixed(1)} cents off`);
+      assert.ok(Math.abs(cents) < 6, `${kind} MIDI ${midi} is ${cents.toFixed(1)} cents off`);
     }
   }
 });

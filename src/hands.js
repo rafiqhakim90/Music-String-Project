@@ -3,6 +3,8 @@
 
 const PINCH_ON = 0.25; // thumb-index gap / palm size. Measured: pinched 0.08-0.22, open 0.4+
 const PINCH_OFF = 0.34;
+const THUMB_OWN_MOTION = 1.2; // times the palm's motion. Measured: 3 and up in thumb plucks
+const THUMB_CLOSING = 0.42; // thumb to index, in palm sizes
 const LOST_MS = 250; // a fast flick blurs the hand for a few frames; keep it alive that long
 const LOST_HOLDING_MS = 600; // longer while it holds a string at the edge of the frame
 const MAX_JUMP = 0.6;
@@ -97,6 +99,9 @@ export class HandTracker {
       pinch: mid(seen.points[4], seen.points[8]),
       tip: seen.points[8],
       lastTip: null,
+      thumb: seen.points[4],
+      thumbTrail: [], // where the thumb was in the last two frames
+      thumbSwings: [], // { from, dt }: paths to `thumb` that count as plucking
     };
   }
 
@@ -114,6 +119,7 @@ export class HandTracker {
     hand.dt = dt;
     hand.lastTip = hand.tip;
     hand.tip = hand.points[8];
+    this.#followThumb(hand, t);
 
     // Close at once, open only after two frames: one bad frame must not drop a string.
     if (seen.gap < PINCH_ON) {
@@ -126,5 +132,20 @@ export class HandTracker {
     }
     // Opening fingers drift apart, so the grip point freezes as soon as they part.
     if (!hand.pinching || seen.gap < PINCH_OFF) hand.pinch = mid(hand.points[4], hand.points[8]);
+  }
+
+  // A thumb pluck: the thumb swings, either way, while the palm stays put. Closing onto the
+  // index finger is a pinch on its way, not a pluck.
+  // A fast swing blurs and one frame can land far off, so also look past it, two frames back.
+  #followThumb(hand, t) {
+    const now = { at: hand.points[4], centre: hand.centre, spread: dist(hand.points[4], hand.tip), t };
+    hand.thumb = now.at;
+    hand.thumbSwings = hand.thumbTrail.filter((was) => {
+      const palm = { x: now.centre.x - was.centre.x, y: now.centre.y - was.centre.y };
+      const own = Math.hypot(now.at.x - was.at.x - palm.x, now.at.y - was.at.y - palm.y);
+      const closing = now.spread < was.spread && now.spread < THUMB_CLOSING * hand.palm;
+      return !closing && own > THUMB_OWN_MOTION * Math.hypot(palm.x, palm.y);
+    }).map((was) => ({ from: was.at, dt: (t - was.t) / 1000 }));
+    hand.thumbTrail = [now, ...hand.thumbTrail].slice(0, 2);
   }
 }

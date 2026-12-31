@@ -106,5 +106,12 @@ h2 { margin: 0 0 12px; font-size: 22px; line-height: 1.2; }
 .row select { max-width: 15rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
 .row input { width: 24px; height: 24px; accent-color: var(--ember); }
 #settings .primary { width: 100%; margin-top: 20px; }
+h3 { margin: 16px 0 8px; font-size: 14px; font-weight: 600; color: var(--soft); }
+#layouts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#layouts .plain { padding: 10px 14px; }
+.choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.choices button { min-height: 44px; padding: 4px; border: 0; border-radius: 8px; background: var(--raised); font-size: 15px; cursor: pointer; }
+.choices button:hover { background: var(--line); }
+.choices button[aria-pressed="true"] { background: var(--ember); color: #2a1505; font-weight: 600; }
 #clip { display: block; width: 100%; max-height: 58dvh; border-radius: 10px; background: #000; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }

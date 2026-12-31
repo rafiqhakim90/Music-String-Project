@@ -289,8 +289,12 @@ export class Renderer {
     const { ctx, ref } = this;
     const [top, foot] = s.a.y <= s.b.y ? [s.a, s.b] : [s.b, s.a];
     const length = Math.hypot(top.x - foot.x, top.y - foot.y) || 1;
-    const x = (top.x + ((top.x - foot.x) / length) * 0.032) * ref;
-    const y = (top.y + ((top.y - foot.y) / length) * 0.032) * ref;
+    let x = (top.x + ((top.x - foot.x) / length) * 0.032) * ref;
+    let y = (top.y + ((top.y - foot.y) / length) * 0.032) * ref;
+    if (Math.abs(top.x - foot.x) > Math.abs(top.y - foot.y)) { // lying flat: above the middle
+      x = ((s.a.x + s.b.x) / 2) * ref;
+      y = ((s.a.y + s.b.y) / 2 - 0.032) * ref;
+    }
     const held = s.grips.a !== null || s.grips.b !== null;
     ctx.font = `600 ${Math.round(ref * (held ? 0.036 : 0.026))}px ${FONT}`;
     ctx.textAlign = 'center';

@@ -3,6 +3,10 @@
 import { noteHz } from './scales.js';
 
 export const SOUNDS = {
+  piano: {
+    label: 'Piano',
+    partials: [[1, 1, 3.4], [1.0006, 0.45, 4.6], [2.001, 0.5, 2.6], [3.003, 0.26, 1.9], [4.007, 0.15, 1.3], [5.013, 0.09, 0.9], [6.02, 0.05, 0.6], [8.05, 0.03, 0.3]],
+  },
   gitar: { label: 'Guitar', damp: 0.42, ring: 3.6, soften: 0.45, pick: 0.17 },
   harpa: { label: 'Harp', damp: 0.26, ring: 5.5, soften: 0.8, pick: 0.42 },
   kaca: { label: 'Glass', partials: [[1, 1, 3.2], [2.01, 0.28, 1.9], [3.93, 0.2, 0.9], [6.7, 0.09, 0.35]] },
@@ -10,7 +14,7 @@ export const SOUNDS = {
 
 const SECONDS = 3.6;
 
-/** Samples for one note, peak 0.8. Karplus-Strong for strings, a few sines for glass. */
+/** Samples for one note, peak 0.8. Karplus-Strong for strings, a few sines for the rest. */
 export function renderNote(midi, soundKey, rate) {
   const sound = SOUNDS[soundKey];
   const hz = noteHz(midi);

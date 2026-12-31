@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tali</title>
-<meta name="description" content="An air instrument. Pull strings with both hands in front of the camera and pluck them with a finger.">
+<meta name="description" content="An air instrument. Pull strings with both hands in front of the camera and pluck them with a finger or thumb.">
 <meta name="theme-color" content="#120d0f">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23120d0f'/><path d='M9 26 13 6M16 26 20 10M23 26 25 15' stroke='%23ffba68' stroke-width='2.4' stroke-linecap='round'/></svg>">
 <link rel="preload" href="vendor/font/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,7 +19,7 @@
   <p class="lead">An instrument you play in the air, in front of your selfie camera.</p>
   <dl>
     <div><dt>Pull</dt><dd>Pinch with both hands, move them apart, let go. The longer the string, the lower the note.</dd></div>
-    <div><dt>Pluck</dt><dd>Flick your index finger through a string. The faster, the louder.</dd></div>
+    <div><dt>Pluck</dt><dd>Flick your index finger through a string, or swing your thumb across it. The faster, the louder.</dd></div>
     <div><dt>Remove</dt><dd>Pinch one end of a string and bring it to the other end. Clap to clear them all.</dd></div>
   </dl>
   <button id="start" class="primary">Open camera</button>
@@ -39,12 +39,31 @@
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">
     <h2 id="settings-title">Settings</h2>
+    <h3>Ready-made strings</h3>
+    <div id="layouts"></div>
+    <p class="note">Tap any string on the screen to choose its exact note or chord.</p>
     <label class="row">Mode <select id="mode"></select></label>
+    <label class="row">Key <select id="key"></select></label>
     <label class="row">Scale <select id="scale"></select></label>
     <label class="row">Sound <select id="sound"></select></label>
     <label class="row">Hand points <input type="checkbox" id="show-hands"></label>
     <label class="row">Tracking panel <input type="checkbox" id="show-log"></label>
     <button class="primary">Done</button>
+  </form>
+</dialog>
+
+<dialog id="tuner" aria-labelledby="tune-title">
+  <form method="dialog">
+    <h2 id="tune-title"></h2>
+    <h3>Root</h3>
+    <div class="choices" id="tune-root"></div>
+    <h3>Plays</h3>
+    <div class="choices" id="tune-type"></div>
+    <div id="octave-row"><h3>Octave</h3><div class="choices" id="tune-octave"></div></div>
+    <div class="actions">
+      <button class="primary">Done</button>
+      <button type="button" id="tune-remove" class="plain">Remove string</button>
+    </div>
   </form>
 </dialog>
 
