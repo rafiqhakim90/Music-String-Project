@@ -5,21 +5,22 @@ import { Instrument } from './instrument.js';
 import { canRecord, startRecording } from './recorder.js';
 import { Renderer } from './render.js';
 import { LAYOUTS, layStrings } from './layouts.js';
-import { CHORDS, chordTone, MODES, noteNames, noteTone, SCALES, scaleTones } from './scales.js';
+import { CHORDS, chordTone, MODES, noteNames, noteTone, RANGES, SCALES, scaleTones } from './scales.js';
 
-const VERSION = '4 (drag to bin)'; // on the start screen, to tell at a glance which one is open
+const VERSION = '5 (note range)'; // on the start screen, to tell at a glance which one is open
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const video = $('camera');
 
-const settings = { mode: 'nota', key: null, scale: 'minorPent', sound: 'gitar', hands: true, log: false };
+const settings = { mode: 'nota', key: null, scale: 'minorPent', range: 'wide', sound: 'gitar', hands: true, log: false };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('tali') ?? '{}'));
 } catch { /* private mode: defaults are fine */ }
 if (!SCALES[settings.scale]) settings.scale = 'minorPent';
 // Before there was a key setting, each scale came with its own.
 if (!(settings.key >= 0 && settings.key < 12) || settings.key === null) settings.key = { minorPent: 7, minor: 9 }[settings.scale] ?? 0;
+if (!RANGES[settings.range]) settings.range = 'wide';
 if (!MODES[settings.mode]) settings.mode = 'nota';
 if (!SOUNDS[settings.sound]) settings.sound = 'gitar';
 
@@ -31,7 +32,7 @@ let live = false;
 let detect = null;
 
 const pan = (s) => ((s.a.x + s.b.x) / 2 / (canvas.width / renderer.ref)) * 2 - 1;
-const currentTones = () => scaleTones(settings.key, settings.scale, settings.mode);
+const currentTones = () => scaleTones(settings.key, settings.scale, settings.mode, settings.range);
 const px = (units) => Math.round(units * renderer.ref);
 
 export const instrument = new Instrument(currentTones(), (type, e) => {
@@ -331,6 +332,7 @@ function applySettings() {
   renderer.showHands = settings.hands;
   renderer.showLog = settings.log;
   sound.kind = settings.sound;
+  $('range').disabled = settings.mode === 'chord'; // chords have a fixed octave
   instrument.setTones(currentTones());
   if (sound.ctx) sound.prepare(instrument.tones);
 }
@@ -341,12 +343,13 @@ function bindSelect(id, options, key) {
 bindSelect('mode', MODES, 'mode');
 bindSelect('key', KEYS, 'key');
 bindSelect('scale', SCALES, 'scale');
+bindSelect('range', RANGES, 'range');
 bindSelect('sound', SOUNDS, 'sound');
 $('show-hands').checked = settings.hands;
 $('show-log').checked = settings.log;
 $('settings').addEventListener('change', () => {
   Object.assign(settings, {
-    mode: $('mode').value, key: Number($('key').value), scale: $('scale').value, sound: $('sound').value,
+    mode: $('mode').value, key: Number($('key').value), scale: $('scale').value, range: $('range').value, sound: $('sound').value,
     hands: $('show-hands').checked, log: $('show-log').checked,
   });
   try { localStorage.setItem('tali', JSON.stringify(settings)); } catch { /* see above */ }

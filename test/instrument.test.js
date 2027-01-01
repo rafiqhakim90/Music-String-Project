@@ -4,7 +4,7 @@ import { renderNote, SOUNDS } from '../src/audio.js';
 import { HandTracker } from '../src/hands.js';
 import { binSpot, crossing, Instrument } from '../src/instrument.js';
 import { LAYOUTS, layStrings } from '../src/layouts.js';
-import { CHORDS, chordTone, lengthToIndex, noteHz, noteNames, noteTone, SCALES, scaleTones } from '../src/scales.js';
+import { CHORDS, chordTone, lengthToIndex, noteHz, noteNames, noteTone, RANGES, SCALES, scaleTones } from '../src/scales.js';
 
 const FRAME = 1000 / 30;
 
@@ -197,6 +197,29 @@ test('the thumb plucks both ways, but only when it moves by itself', () => {
   assert.equal(plucks(), 2, 'and back up');
   for (let d = 0; d <= 0.12; d += 0.03) step([thumbAt(0.42, d)]);
   assert.equal(plucks(), 2, 'the whole hand moving down is not a thumb pluck');
+});
+
+test('every note in every scale can be pulled, clear of the length that removes a string', () => {
+  for (const scale of Object.keys(SCALES)) {
+    for (const range of Object.keys(RANGES)) {
+      const tones = scaleTones(4, scale, 'nota', range);
+      const room = Array(tones.length).fill(0);
+      for (let l = 0.09; l < 0.8; l += 0.001) room[lengthToIndex(l, tones.length)] += 0.001;
+      const least = Math.min(...room);
+      assert.ok(least > (range === 'wide' ? 0.014 : 0.035), `${scale} ${range}: ${least.toFixed(3)}`);
+    }
+  }
+  const runaway = ['C#5', 'D#5', 'E5', 'G#5', 'A5', 'C#6', 'D#6', 'E6'];
+  const names = scaleTones(4, 'major', 'nota', 'high').map((t) => t.name);
+  for (const name of runaway) assert.ok(names.includes(name), name);
+});
+
+test('the highest note of the Runaway intro can be pulled by hand', () => {
+  const { instrument, pull } = rig();
+  instrument.setTones(scaleTones(4, 'major', 'nota', 'high'));
+  pull(0.5, 0.4, 0.55);
+  assert.deepEqual(instrument.strings.map((s) => s.tone.name), ['E6']);
+  assert.equal(instrument.strings[0].doomed, false);
 });
 
 test('every chord has a comfortable range of lengths', () => {

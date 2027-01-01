@@ -35,8 +35,16 @@ export const CHORDS = {
 
 const LOW = 50; // D3
 const HIGH = 88; // E6
+// Fewer notes to choose from, so each gets a wider span of lengths.
+export const RANGES = {
+  wide: { label: 'Wide (D3 to E6)', low: LOW, high: HIGH },
+  low: { label: 'Low (C3 to E4)', low: 48, high: 64 },
+  middle: { label: 'Middle (C4 to E5)', low: 60, high: 76 },
+  high: { label: 'High (C5 to E6)', low: 72, high: 88 },
+};
+
 const LOW_CHORD = 43; // G2, the lowest chord root
-const SHORT = 0.06; // this length or less plays the highest note
+const SHORT = 0.12; // this length or less plays the highest note; well clear of MIN_LENGTH in instrument.js
 const LONG = 0.75; // this length or more plays the lowest
 
 export const noteHz = (midi) => 440 * 2 ** ((midi - 69) / 12);
@@ -66,12 +74,13 @@ export function chordTone(root, type, names) {
 }
 
 /** The tones a string can have by its length, low to high. */
-export function scaleTones(key, scale, mode) {
+export function scaleTones(key, scale, mode, range = 'wide') {
   const names = noteNames(key, scale);
   const { steps, parent } = SCALES[scale];
   if (mode !== 'chord') {
     const tones = [];
-    for (let m = LOW; m <= HIGH; m++) if (steps.includes((m - key + 120) % 12)) tones.push(noteTone(m, names));
+    const { low, high } = RANGES[range];
+    for (let m = low; m <= high; m++) if (steps.includes((m - key + 120) % 12)) tones.push(noteTone(m, names));
     return tones;
   }
   // The longest string plays the home chord. The diminished chord is left out: strummed by
@@ -89,9 +98,7 @@ export function scaleTones(key, scale, mode) {
  */
 export function lengthToIndex(length, count, current = null) {
   const span = Math.min(1, Math.max(0, (length - SHORT) / (LONG - SHORT)));
-  // Many notes: finer steps for short strings, like frets. A few chords: equal steps, so
-  // each one is easy to hit and even the shortest is long enough to pluck.
-  const pos = count > 8 ? (1 - span ** 0.6) * (count - 1) : (1 - span) * count - 0.5;
+  const pos = (1 - span) * count - 0.5; // equal steps, so the highest is as easy to hit as the lowest
   if (current !== null && current < count && Math.abs(pos - current) < 0.65) return current;
   return Math.min(count - 1, Math.max(0, Math.round(pos)));
 }
