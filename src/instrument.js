@@ -1,10 +1,12 @@
 // The strings and the rules for making, tuning, plucking and clearing them. No DOM, no audio.
 
 import { ClapDetector } from './clap.js';
-import { lengthToIndex } from './scales.js';
+import { lengthToIndex, SHORT } from './scales.js';
 
 const MIN_LENGTH = 0.07; // let go of anything shorter and it is gone
 const MAX_STRINGS = 14;
+const USUAL_PALM = 0.2; // ref units. Closer to the camera, hands look bigger and need more room
+const MAX_SHORT = 0.3;
 const GRAB_RADIUS = 0.07;
 const GRAB_MS = 160; // a grab stays put this long; a pinch that plucks through is gone sooner
 const BODY_RADIUS = 0.08; // pinch this near the line, away from the ends, to drag the whole string
@@ -67,7 +69,7 @@ export class Instrument {
     this.tones = tones;
     for (const s of [...this.strings, ...(this.cleared ?? [])]) {
       if (s.fixed) continue;
-      s.index = lengthToIndex(dist(s.a, s.b), tones.length);
+      s.index = lengthToIndex(dist(s.a, s.b), tones.length, null, s.short);
       s.tone = tones[s.index];
     }
   }
@@ -106,8 +108,9 @@ export class Instrument {
     return best?.s ?? null;
   }
 
-  addString(a, b) {
-    const index = lengthToIndex(dist(a, b), this.tones.length);
+  addString(a, b, palm = 0) {
+    const short = Math.min(MAX_SHORT, SHORT * Math.max(1, palm / USUAL_PALM));
+    const index = lengthToIndex(dist(a, b), this.tones.length, null, short);
     const s = {
       id: this.nextId++, a: { ...a }, b: { ...b },
       grips: { a: null, b: null }, // hand ids
@@ -115,6 +118,7 @@ export class Instrument {
       fixed: false, // has a tone of its own, so its length no longer matters
       placed: false, // let go at least once
       doomed: false, // letting go removes it: pulled shut, or over the bin
+      short, // up to this length it plays the highest note
       offset: null, // from the dragging hand to each end
     };
     this.strings.push(s);
@@ -237,7 +241,7 @@ export class Instrument {
     }
     const free = pinching.filter((h) => !isHolding(h));
     if (free.length === 2 && t >= this.#quietUntil && !this.#clap.isRushing(t)) {
-      const s = this.addString(free[0].pinch, free[1].pinch);
+      const s = this.addString(free[0].pinch, free[1].pinch, (free[0].palm + free[1].palm) / 2);
       s.grips = { a: free[0].id, b: free[1].id };
       this.emit('pull', { string: s });
     }
@@ -256,7 +260,7 @@ export class Instrument {
       }
       s.doomed = s.placed && dist(s.a, s.b) < MIN_LENGTH;
       if (s.fixed) continue;
-      const index = lengthToIndex(dist(s.a, s.b), this.tones.length, s.index);
+      const index = lengthToIndex(dist(s.a, s.b), this.tones.length, s.index, s.short);
       if (index !== s.index) {
         s.index = index;
         s.tone = this.tones[index];

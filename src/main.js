@@ -7,7 +7,7 @@ import { Renderer } from './render.js';
 import { LAYOUTS, layStrings } from './layouts.js';
 import { CHORDS, chordTone, MODES, noteNames, noteTone, RANGES, SCALES, scaleTones } from './scales.js';
 
-const VERSION = '5 (note range)'; // on the start screen, to tell at a glance which one is open
+const VERSION = '6 (Runaway notes)'; // on the start screen, to tell at a glance which one is open
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -32,7 +32,8 @@ let live = false;
 let detect = null;
 
 const pan = (s) => ((s.a.x + s.b.x) / 2 / (canvas.width / renderer.ref)) * 2 - 1;
-const currentTones = () => scaleTones(settings.key, settings.scale, settings.mode, settings.range);
+const currentKey = () => SCALES[settings.scale].key ?? settings.key;
+const currentTones = () => scaleTones(currentKey(), settings.scale, settings.mode, settings.range);
 const px = (units) => Math.round(units * renderer.ref);
 
 export const instrument = new Instrument(currentTones(), (type, e) => {
@@ -274,7 +275,7 @@ for (const [id, { label }] of Object.entries(LAYOUTS)) {
   const button = Object.assign(document.createElement('button'), { type: 'button', className: 'plain', textContent: label });
   button.addEventListener('click', () => {
     const { width, height } = canvas;
-    instrument.load(layStrings(id, settings.key, settings.scale, width / renderer.ref, height / renderer.ref));
+    instrument.load(layStrings(id, currentKey(), settings.scale, width / renderer.ref, height / renderer.ref));
     if (sound.ctx) sound.prepare(instrument.strings.map((s) => s.tone));
     $('settings').close();
     refreshButtons();
@@ -291,7 +292,7 @@ function choices(id, options, field) {
     button.setAttribute('aria-pressed', pick[field] === value);
     button.addEventListener('click', () => {
       pick[field] = value;
-      const names = noteNames(settings.key, settings.scale);
+      const names = noteNames(currentKey(), settings.scale);
       const { string, root, type, octave } = pick;
       instrument.tune(string, type === 'note' ? noteTone(12 * (octave + 1) + root, names) : chordTone(root, type, names));
       sound.play(string.tone, { strength: 0.7, voice: string.id });
@@ -315,7 +316,7 @@ canvas.addEventListener('click', (e) => {
   const string = live && !strummed && instrument.stringAt(point, 0.05);
   if (!string) return;
   const { notes } = string.tone;
-  const names = noteNames(settings.key, settings.scale);
+  const names = noteNames(currentKey(), settings.scale);
   pick.string = string;
   pick.root = notes[0] % 12;
   pick.octave = notes.length > 1 ? 4 : Math.floor(notes[0] / 12) - 1;
@@ -332,7 +333,9 @@ function applySettings() {
   renderer.showHands = settings.hands;
   renderer.showLog = settings.log;
   sound.kind = settings.sound;
-  $('range').disabled = settings.mode === 'chord'; // chords have a fixed octave
+  const { key, only } = SCALES[settings.scale];
+  $('key').disabled = key !== undefined;
+  $('range').disabled = settings.mode === 'chord' || only !== undefined; // chords have a fixed octave
   instrument.setTones(currentTones());
   if (sound.ctx) sound.prepare(instrument.tones);
 }

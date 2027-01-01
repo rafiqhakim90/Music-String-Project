@@ -13,6 +13,8 @@ export const SCALES = {
   majorPent: { label: 'Major pentatonic', steps: [0, 2, 4, 7, 9], parent: MAJOR },
   minorPent: { label: 'Minor pentatonic', steps: [0, 3, 5, 7, 10], parent: MINOR },
   hirajoshi: { label: 'Hirajoshi', steps: [0, 2, 3, 7, 8], parent: MINOR },
+  // One song: only its own notes, in its own key.
+  runaway: { label: 'Runaway notes only', steps: MAJOR, parent: MAJOR, key: 4, only: [73, 75, 76, 80, 81, 85, 87, 88] },
   chromatic: { label: 'All 12 notes', steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], parent: MAJOR },
 };
 
@@ -44,7 +46,7 @@ export const RANGES = {
 };
 
 const LOW_CHORD = 43; // G2, the lowest chord root
-const SHORT = 0.12; // this length or less plays the highest note; well clear of MIN_LENGTH in instrument.js
+export const SHORT = 0.12; // this length or less plays the highest note; well clear of MIN_LENGTH in instrument.js
 const LONG = 0.75; // this length or more plays the lowest
 
 export const noteHz = (midi) => 440 * 2 ** ((midi - 69) / 12);
@@ -79,6 +81,7 @@ export function scaleTones(key, scale, mode, range = 'wide') {
   const { steps, parent } = SCALES[scale];
   if (mode !== 'chord') {
     const tones = [];
+    if (SCALES[scale].only) return SCALES[scale].only.map((m) => noteTone(m, names));
     const { low, high } = RANGES[range];
     for (let m = low; m <= high; m++) if (steps.includes((m - key + 120) % 12)) tones.push(noteTone(m, names));
     return tones;
@@ -95,9 +98,10 @@ export function scaleTones(key, scale, mode, range = 'wide') {
 /**
  * Longer string = lower tone. `current` is the index the string already plays: it only
  * changes once the length is clearly inside another step, so a shaky hand holds one note.
+ * `short` is the length that still plays the highest note.
  */
-export function lengthToIndex(length, count, current = null) {
-  const span = Math.min(1, Math.max(0, (length - SHORT) / (LONG - SHORT)));
+export function lengthToIndex(length, count, current = null, short = SHORT) {
+  const span = Math.min(1, Math.max(0, (length - short) / (LONG - short)));
   const pos = (1 - span) * count - 0.5; // equal steps, so the highest is as easy to hit as the lowest
   if (current !== null && current < count && Math.abs(pos - current) < 0.65) return current;
   return Math.min(count - 1, Math.max(0, Math.round(pos)));

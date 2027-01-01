@@ -222,6 +222,23 @@ test('the highest note of the Runaway intro can be pulled by hand', () => {
   assert.equal(instrument.strings[0].doomed, false);
 });
 
+test('the Runaway scale has just its eight notes, each with plenty of room', () => {
+  const tones = scaleTones(0, 'runaway', 'nota', 'low');
+  assert.deepEqual(tones.map((t) => t.name), ['C#5', 'D#5', 'E5', 'G#5', 'A5', 'C#6', 'D#6', 'E6']);
+  const room = Array(8).fill(0);
+  for (let l = 0.09; l < 0.8; l += 0.001) room[lengthToIndex(l, 8)] += 0.001;
+  assert.ok(Math.min(...room) > 0.07);
+});
+
+test('hands close to the camera get more room for the highest note', () => {
+  const far = new Instrument(scaleTones(0, 'runaway', 'nota'));
+  assert.notEqual(far.addString({ x: 0, y: 0 }, { x: 0.26, y: 0 }, 0.17).tone.name, 'E6');
+  const near = far.addString({ x: 0, y: 0 }, { x: 0.26, y: 0 }, 0.35);
+  assert.equal(near.tone.name, 'E6');
+  far.setTones(scaleTones(0, 'runaway', 'nota'));
+  assert.equal(near.tone.name, 'E6', 'and keeps it');
+});
+
 test('every chord has a comfortable range of lengths', () => {
   const count = scaleTones(0, 'major', 'chord').length;
   const lengths = Array(count).fill(0);

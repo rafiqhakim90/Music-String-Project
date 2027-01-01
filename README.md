@@ -25,7 +25,7 @@ Settings:
 - **Ready-made strings**: *Runaway intro*, *8 notes* or *4 pop chords*, laid out for two hands. The last two follow the
   key and scale.
 - **Mode**: *Notes* (one string = one note) or *Chords* (one string = a full chord from the scale).
-- **Key** and **Scale**: 12 keys, 6 scales including *All 12 notes*.
+- **Key** and **Scale**: 12 keys, 7 scales including *All 12 notes* and *Runaway notes only*.
 - **Range**: *Wide*, *Low*, *Middle* or *High*. A narrow range makes each note easier to hit by length.
 - 4 sounds, hand points and a tracking panel.
 
@@ -35,8 +35,7 @@ A string tuned this way keeps its tone when you move it. **Record** saves a vide
 
 ### Runaway intro
 
-To pull the strings yourself: Key *E*, Scale *Major*, Range *High*, then pull until the name on the string is the note you
-want. Or use the ready-made strings:
+To pull the strings yourself: Scale *Runaway notes only*, then pull until the name on the string is the note you want. Or use the ready-made strings:
 
 Settings → Sound: *Piano*, then Ready-made strings: *Runaway intro*. Left column, top to bottom: E6, D#6, C#6, A5. Right
 column: E5, D#5, C#5, G#5. Keep one hand at each edge and pluck with the thumbs, evenly and slowly:
