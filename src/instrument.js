@@ -7,8 +7,8 @@ const MIN_LENGTH = 0.07; // let go of anything shorter and it is gone
 const MAX_STRINGS = 14;
 const GRAB_RADIUS = 0.07;
 const GRAB_MS = 160; // a grab stays put this long; a pinch that plucks through is gone sooner
-const BODY_RADIUS = 0.05; // pinch this near the line, away from the ends, to drag the whole string
-const BODY_SLIP = 0.12; // and the hand may already be on its way while the grab takes hold
+const BODY_RADIUS = 0.08; // pinch this near the line, away from the ends, to drag the whole string
+const BODY_SLIP = 0.2; // and the hand may already be on its way while the grab takes hold
 const BIN_RADIUS = 0.2;
 const PULL_RADIUS = 0.25; // two hands this close are about to pull a new string
 const MIN_FLICK = 0.45; // ref units per second
@@ -145,6 +145,7 @@ export class Instrument {
     }
     this.#dropLostGrips(hands, t);
     if (!this.locked) this.#updateGrips(hands, t);
+    for (const h of hands) h.canDrag = !this.locked && !h.pinching && Boolean(this.#target(h.pinch)?.from);
     for (const h of hands) h.holding = this.strings.some((s) => s.grips.a === h.id || s.grips.b === h.id);
     for (const h of hands) {
       if (t >= this.#quietUntil && h.present && h.lastTip && !h.holding && t >= (this.mutedUntil.get(h.id) ?? 0)) {
@@ -264,23 +265,28 @@ export class Instrument {
     }
   }
 
+  /** What a pinch at this point would take: an end of a string, or all of it ({ from }). */
+  #target(pinch) {
+    const found = [];
+    for (const s of this.strings) {
+      const ends = ['a', 'b'].map((end) => ({ s, end, away: dist(s[end], pinch) }));
+      found.push(...ends.filter(({ end, away }) => s.grips[end] === null && away <= GRAB_RADIUS));
+      const { at, away } = nearest(pinch, s.a, s.b);
+      const nearEnd = Math.min(ends[0].away, ends[1].away) <= Math.min(GRAB_RADIUS, 0.3 * dist(s.a, s.b));
+      const free = s.grips.a === null && s.grips.b === null;
+      if (free && !nearEnd && at > 0 && at < 1 && away < BODY_RADIUS) found.push({ s, from: { ...pinch }, away });
+    }
+    return found.sort((x, y) => x.away - y.away)[0] ?? null;
+  }
+
   // Pinch beside an end of a string and stay there: the hand takes that end. Pinch its middle
   // and the hand takes all of it.
   #reach(hand, hands, t) {
     const other = hands.find((h) => h !== hand && h.present && !h.holding);
     if (other && dist(other.pinch, hand.pinch) < PULL_RADIUS) this.reaching.delete(hand.id);
     else if (hand.pinchedAt === t) {
-      const ends = this.strings
-        .flatMap((s) => [{ s, end: 'a' }, { s, end: 'b' }])
-        .filter(({ s, end }) => s.grips[end] === null)
-        .sort((x, y) => dist(x.s[x.end], hand.pinch) - dist(y.s[y.end], hand.pinch));
-      const body = this.strings
-        .filter((s) => s.grips.a === null && s.grips.b === null)
-        .filter((s) => Math.min(dist(s.a, hand.pinch), dist(s.b, hand.pinch)) > Math.min(GRAB_RADIUS, 0.3 * dist(s.a, s.b)))
-        .map((s) => ({ s, from: { ...hand.pinch }, ...nearest(hand.pinch, s.a, s.b) }))
-        .filter(({ away, at }) => away < BODY_RADIUS && at > 0 && at < 1)
-        .sort((x, y) => x.away - y.away)[0];
-      if (body ?? ends[0]) this.reaching.set(hand.id, body ?? ends[0]);
+      const target = this.#target(hand.pinch);
+      if (target) this.reaching.set(hand.id, target);
       else this.reaching.delete(hand.id);
     }
     const goal = this.reaching.get(hand.id);

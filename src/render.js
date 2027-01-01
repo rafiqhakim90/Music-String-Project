@@ -218,7 +218,8 @@ export class Renderer {
     if (h.pinching) ctx.fill();
     else {
       ctx.lineWidth = 0.0028;
-      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      if (h.canDrag) ctx.lineWidth = 0.007; // close it here and the whole string comes along
+      ctx.strokeStyle = h.canDrag ? rgba(HEAT[1], 1) : 'rgba(255,255,255,0.8)';
       ctx.stroke();
     }
   }

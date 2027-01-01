@@ -409,3 +409,12 @@ test('a dragged string can come back out of the bin', () => {
   assert.equal(instrument.strings.length, 1);
   assert.equal(instrument.strings[0].doomed, false);
 });
+
+test('a sloppy, hurried pinch beside the middle still takes the string', () => {
+  const { instrument, types, step, pull } = rig();
+  pull(0.6, 0.2, 0.7);
+  step([hand(0.53, 0.45, false)], 10);
+  for (let i = 0; i < 12; i++) step([hand(0.53 + i * 0.03, 0.45, true)]); // 0.9 a second, at once
+  assert.ok(types().includes('drag'));
+  assert.ok(instrument.strings[0].a.x > 0.85);
+});

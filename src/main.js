@@ -7,6 +7,8 @@ import { Renderer } from './render.js';
 import { LAYOUTS, layStrings } from './layouts.js';
 import { CHORDS, chordTone, MODES, noteNames, noteTone, SCALES, scaleTones } from './scales.js';
 
+const VERSION = '4 (drag to bin)'; // on the start screen, to tell at a glance which one is open
+
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const video = $('camera');
@@ -351,6 +353,7 @@ $('settings').addEventListener('change', () => {
   applySettings();
 });
 
+$('version').textContent = `Version ${VERSION}`;
 applySettings();
 layIdleStrings();
 addEventListener('resize', () => { if (!live) layIdleStrings(); });
