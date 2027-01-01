@@ -22,30 +22,15 @@ nothing. The buttons still work. Press it again to unlock.
 
 Settings:
 
-- **Ready-made strings**: *Runaway intro*, *8 notes* or *4 pop chords*, laid out for two hands. The last two follow the
-  key and scale.
+- **Ready-made strings**: *8 notes* or *4 pop chords*, laid out for two hands in the key and scale you chose.
 - **Mode**: *Notes* (one string = one note) or *Chords* (one string = a full chord from the scale).
-- **Key** and **Scale**: 12 keys, 7 scales including *All 12 notes* and *Runaway notes only*.
+- **Key** and **Scale**: 12 keys, 6 scales including *All 12 notes*.
 - **Range**: *Wide*, *Low*, *Middle* or *High*. A narrow range makes each note easier to hit by length.
 - 4 sounds, hand points and a tracking panel.
 
 Length only picks from the key and scale, so nothing sounds wrong by accident. For anything else, tap a string: all 12
 roots, 12 chord types (major, minor, 7, maj7, m7, sus2, sus4, add9, 6, dim, aug, power) and single notes from C2 to B6.
 A string tuned this way keeps its tone when you move it. **Record** saves a video with sound.
-
-### Runaway intro
-
-To pull the strings yourself: Scale *Runaway notes only*, then pull until the name on the string is the note you want. Or use the ready-made strings:
-
-Settings → Sound: *Piano*, then Ready-made strings: *Runaway intro*. Left column, top to bottom: E6, D#6, C#6, A5. Right
-column: E5, D#5, C#5, G#5. Keep one hand at each edge and pluck with the thumbs, evenly and slowly:
-
-| Left thumb | Right thumb |
-| --- | --- |
-| E6 E6 E6 | E5 |
-| D#6 D#6 D#6 | D#5 |
-| C#6 C#6 C#6 | C#5 |
-| A5 A5 | G#5 |
 
 Tip: prop the phone up, sit 60–100 cm from the camera, and keep your face and hands well lit.
 

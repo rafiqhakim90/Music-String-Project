@@ -171,9 +171,9 @@ test('ready-made strings fit the stage and keep their tone', () => {
   }
   const { instrument, pull } = rig();
   pull(0.5, 0.2, 0.7);
-  instrument.load(layStrings('runaway', 0, 'major', 1.78, 1));
+  instrument.load(layStrings('eight', 0, 'major', 1.78, 1));
   instrument.setTones(scaleTones(0, 'major', 'chord'));
-  assert.deepEqual(instrument.strings.map((s) => s.tone.name), ['E6', 'D#6', 'C#6', 'A5', 'E5', 'D#5', 'C#5', 'G#5']);
+  assert.deepEqual(instrument.strings.map((s) => s.tone.name), ['F4', 'E4', 'D4', 'C4', 'C5', 'B4', 'A4', 'G4']);
   instrument.undo();
   assert.equal(instrument.strings.length, 1);
 });
@@ -209,12 +209,9 @@ test('every note in every scale can be pulled, clear of the length that removes 
       assert.ok(least > (range === 'wide' ? 0.014 : 0.035), `${scale} ${range}: ${least.toFixed(3)}`);
     }
   }
-  const runaway = ['C#5', 'D#5', 'E5', 'G#5', 'A5', 'C#6', 'D#6', 'E6'];
-  const names = scaleTones(4, 'major', 'nota', 'high').map((t) => t.name);
-  for (const name of runaway) assert.ok(names.includes(name), name);
 });
 
-test('the highest note of the Runaway intro can be pulled by hand', () => {
+test('the highest note can be pulled by hand', () => {
   const { instrument, pull } = rig();
   instrument.setTones(scaleTones(4, 'major', 'nota', 'high'));
   pull(0.5, 0.4, 0.55);
@@ -222,20 +219,12 @@ test('the highest note of the Runaway intro can be pulled by hand', () => {
   assert.equal(instrument.strings[0].doomed, false);
 });
 
-test('the Runaway scale has just its eight notes, each with plenty of room', () => {
-  const tones = scaleTones(0, 'runaway', 'nota', 'low');
-  assert.deepEqual(tones.map((t) => t.name), ['C#5', 'D#5', 'E5', 'G#5', 'A5', 'C#6', 'D#6', 'E6']);
-  const room = Array(8).fill(0);
-  for (let l = 0.09; l < 0.8; l += 0.001) room[lengthToIndex(l, 8)] += 0.001;
-  assert.ok(Math.min(...room) > 0.07);
-});
-
 test('hands close to the camera get more room for the highest note', () => {
-  const far = new Instrument(scaleTones(0, 'runaway', 'nota'));
+  const far = new Instrument(scaleTones(4, 'major', 'nota', 'high'));
   assert.notEqual(far.addString({ x: 0, y: 0 }, { x: 0.26, y: 0 }, 0.17).tone.name, 'E6');
   const near = far.addString({ x: 0, y: 0 }, { x: 0.26, y: 0 }, 0.35);
   assert.equal(near.tone.name, 'E6');
-  far.setTones(scaleTones(0, 'runaway', 'nota'));
+  far.setTones(scaleTones(4, 'major', 'nota', 'high'));
   assert.equal(near.tone.name, 'E6', 'and keeps it');
 });
 

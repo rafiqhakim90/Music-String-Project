@@ -3,12 +3,10 @@
 
 import { chordTone, noteNames, noteTone, SCALES } from './scales.js';
 
-const SHARP = noteNames(4, 'major');
 const notes = (list, names) => list.map((midi) => noteTone(midi, names));
 
 // Each returns [left column, right column], top to bottom.
 export const LAYOUTS = {
-  runaway: { label: 'Runaway intro', build: () => [notes([88, 87, 85, 81], SHARP), notes([76, 75, 73, 80], SHARP)] },
   eight: {
     label: '8 notes',
     build: (key, scale) => {

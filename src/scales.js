@@ -13,8 +13,6 @@ export const SCALES = {
   majorPent: { label: 'Major pentatonic', steps: [0, 2, 4, 7, 9], parent: MAJOR },
   minorPent: { label: 'Minor pentatonic', steps: [0, 3, 5, 7, 10], parent: MINOR },
   hirajoshi: { label: 'Hirajoshi', steps: [0, 2, 3, 7, 8], parent: MINOR },
-  // One song: only its own notes, in its own key.
-  runaway: { label: 'Runaway notes only', steps: MAJOR, parent: MAJOR, key: 4, only: [73, 75, 76, 80, 81, 85, 87, 88] },
   chromatic: { label: 'All 12 notes', steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], parent: MAJOR },
 };
 
@@ -81,7 +79,6 @@ export function scaleTones(key, scale, mode, range = 'wide') {
   const { steps, parent } = SCALES[scale];
   if (mode !== 'chord') {
     const tones = [];
-    if (SCALES[scale].only) return SCALES[scale].only.map((m) => noteTone(m, names));
     const { low, high } = RANGES[range];
     for (let m = low; m <= high; m++) if (steps.includes((m - key + 120) % 12)) tones.push(noteTone(m, names));
     return tones;
