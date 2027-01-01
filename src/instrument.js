@@ -7,6 +7,9 @@ const MIN_LENGTH = 0.07; // let go of anything shorter and it is gone
 const MAX_STRINGS = 14;
 const GRAB_RADIUS = 0.07;
 const GRAB_MS = 160; // a grab stays put this long; a pinch that plucks through is gone sooner
+const BODY_RADIUS = 0.05; // pinch this near the line, away from the ends, to drag the whole string
+const BODY_SLIP = 0.12; // and the hand may already be on its way while the grab takes hold
+const BIN_RADIUS = 0.2;
 const PULL_RADIUS = 0.25; // two hands this close are about to pull a new string
 const MIN_FLICK = 0.45; // ref units per second
 const MIN_THUMB_FLICK = 1; // a resting thumb drifts more than a fingertip
@@ -17,6 +20,19 @@ const MUTE_AFTER_RELEASE_MS = 300; // the hand that let go must not pluck on its
 const QUIET_AFTER_CLAP_MS = 500; // hands coming apart must not pluck or pull
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const atRest = (s) => ({ ...s, doomed: false, grips: { a: null, b: null } });
+
+/** One hand has the whole string, not just an end. */
+export const isDragged = (s) => s.grips.a !== null && s.grips.a === s.grips.b;
+/** The bin sits in the bottom right corner of the stage. */
+export const binSpot = ({ w, h }) => ({ x: w - 0.16, y: h - 0.16 });
+
+/** The point of a->b nearest to p, and how far along (0..1) and away it is. */
+function nearest(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const at = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return { at, away: Math.hypot(p.x - a.x - dx * at, p.y - a.y - dy * at) };
+}
 
 /** Where path p->q crosses a->b: `along` the path and `at` along the string, both 0..1. */
 export function crossing(p, q, a, b) {
@@ -32,11 +48,12 @@ export function crossing(p, q, a, b) {
 export class Instrument {
   strings = [];
   locked = false; // hands can only pluck: no pulling, grabbing or clapping away
+  stage = null; // { w, h } in ref units, for the bin
   #clap = new ClapDetector();
   #thumbPluckedAt = new Map(); // hand id -> time
   #quietUntil = -Infinity;
 
-  /** `emit(type, detail)`: pull, grab, retune, pluck, release, remove, clear, restore. */
+  /** `emit(type, detail)`: pull, grab, drag, retune, pluck, release, remove, clear, restore. */
   constructor(tones, emit = () => {}) {
     this.emit = emit;
     this.tones = tones; // see scaleTones
@@ -70,11 +87,11 @@ export class Instrument {
       this.tune(s, tone);
       s.placed = true;
     }
-    this.cleared = before.length ? before.map((s) => ({ ...s, doomed: false, grips: { a: null, b: null } })) : null;
+    this.cleared = before.length ? before.map(atRest) : null;
   }
 
   remove(s) {
-    this.cleared = this.strings.map((x) => ({ ...x, grips: { a: null, b: null } }));
+    this.cleared = this.strings.map(atRest);
     this.strings = this.strings.filter((x) => x !== s);
     this.emit('remove', { string: s });
   }
@@ -83,9 +100,7 @@ export class Instrument {
   stringAt(point, reach) {
     let best = null;
     for (const s of this.strings) {
-      const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
-      const u = Math.min(1, Math.max(0, ((point.x - s.a.x) * dx + (point.y - s.a.y) * dy) / (dx * dx + dy * dy || 1)));
-      const d = Math.hypot(point.x - s.a.x - dx * u, point.y - s.a.y - dy * u);
+      const d = nearest(point, s.a, s.b).away;
       if (d < reach && (!best || d < best.d)) best = { s, d };
     }
     return best?.s ?? null;
@@ -99,7 +114,8 @@ export class Instrument {
       index, tone: this.tones[index], pluckedAt: -Infinity,
       fixed: false, // has a tone of its own, so its length no longer matters
       placed: false, // let go at least once
-      doomed: false, // so short that letting go removes it
+      doomed: false, // letting go removes it: pulled shut, or over the bin
+      offset: null, // from the dragging hand to each end
     };
     this.strings.push(s);
     this.cleared = null;
@@ -178,7 +194,7 @@ export class Instrument {
     if (!this.strings.length) return;
     this.cleared = this.strings
       .filter((s) => s.placed || (s.grips.a === null && s.grips.b === null)) // not one half-pulled
-      .map((s) => ({ ...s, doomed: false, grips: { a: null, b: null } }));
+      .map(atRest);
     this.strings = [];
     this.emit('clear', { at });
   }
@@ -229,7 +245,13 @@ export class Instrument {
       if (s.grips.a === null && s.grips.b === null) continue;
       for (const end of ['a', 'b']) {
         const h = hands.find((x) => x.id === s.grips[end]);
-        if (h) s[end] = { ...h.pinch };
+        const { x, y } = isDragged(s) ? s.offset[end] : { x: 0, y: 0 };
+        if (h) s[end] = { x: h.pinch.x + x, y: h.pinch.y + y };
+      }
+      if (isDragged(s)) {
+        const pinch = { x: s.a.x - s.offset.a.x, y: s.a.y - s.offset.a.y };
+        s.doomed = this.stage !== null && dist(pinch, binSpot(this.stage)) < BIN_RADIUS;
+        continue;
       }
       s.doomed = s.placed && dist(s.a, s.b) < MIN_LENGTH;
       if (s.fixed) continue;
@@ -242,7 +264,8 @@ export class Instrument {
     }
   }
 
-  // Pinch beside an end of a string and stay there: the hand takes that end.
+  // Pinch beside an end of a string and stay there: the hand takes that end. Pinch its middle
+  // and the hand takes all of it.
   #reach(hand, hands, t) {
     const other = hands.find((h) => h !== hand && h.present && !h.holding);
     if (other && dist(other.pinch, hand.pinch) < PULL_RADIUS) this.reaching.delete(hand.id);
@@ -251,11 +274,30 @@ export class Instrument {
         .flatMap((s) => [{ s, end: 'a' }, { s, end: 'b' }])
         .filter(({ s, end }) => s.grips[end] === null)
         .sort((x, y) => dist(x.s[x.end], hand.pinch) - dist(y.s[y.end], hand.pinch));
-      if (ends.length) this.reaching.set(hand.id, ends[0]);
+      const body = this.strings
+        .filter((s) => s.grips.a === null && s.grips.b === null)
+        .filter((s) => Math.min(dist(s.a, hand.pinch), dist(s.b, hand.pinch)) > Math.min(GRAB_RADIUS, 0.3 * dist(s.a, s.b)))
+        .map((s) => ({ s, from: { ...hand.pinch }, ...nearest(hand.pinch, s.a, s.b) }))
+        .filter(({ away, at }) => away < BODY_RADIUS && at > 0 && at < 1)
+        .sort((x, y) => x.away - y.away)[0];
+      if (body ?? ends[0]) this.reaching.set(hand.id, body ?? ends[0]);
       else this.reaching.delete(hand.id);
     }
     const goal = this.reaching.get(hand.id);
     if (!goal) return;
+    if (goal.from) {
+      const { s, from } = goal;
+      const free = this.strings.includes(s) && s.grips.a === null && s.grips.b === null;
+      if (!free || dist(from, hand.pinch) > BODY_SLIP) this.reaching.delete(hand.id);
+      else if (t - hand.pinchedAt >= GRAB_MS) {
+        s.home = { a: s.a, b: s.b };
+        s.offset = { a: { x: s.a.x - from.x, y: s.a.y - from.y }, b: { x: s.b.x - from.x, y: s.b.y - from.y } };
+        s.grips = { a: hand.id, b: hand.id };
+        this.reaching.delete(hand.id);
+        this.emit('drag', { string: s });
+      }
+      return;
+    }
     if (!this.strings.includes(goal.s) || dist(goal.s[goal.end], hand.pinch) > GRAB_RADIUS) {
       this.reaching.delete(hand.id);
     } else if (t - hand.pinchedAt >= GRAB_MS && goal.s.grips[goal.end] === null) {
@@ -267,15 +309,16 @@ export class Instrument {
   }
 
   #letGo(s, end, t) {
-    s.grips[end] = null;
+    const binned = isDragged(s) && s.doomed;
+    s.grips = binned ? { a: null, b: null } : { ...s.grips, [end]: null };
     if (s.grips.a !== null || s.grips.b !== null) return;
-    if (dist(s.a, s.b) < MIN_LENGTH) {
+    if (s.doomed || dist(s.a, s.b) < MIN_LENGTH) {
       if (s.placed) { // undo puts it back where it was before the hand took it
-        this.cleared = this.strings.map((x) => ({ ...x, doomed: false, ...(x === s ? s.home : {}), grips: { a: null, b: null } }));
+        this.cleared = this.strings.map((x) => ({ ...atRest(x), ...(x === s ? s.home : {}) }));
         this.setTones(this.tones);
       }
       this.strings = this.strings.filter((x) => x !== s);
-      this.emit('remove', { string: s });
+      this.emit('remove', { string: s, binned });
       return;
     }
     s.placed = true;

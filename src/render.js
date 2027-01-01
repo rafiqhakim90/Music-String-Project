@@ -1,5 +1,7 @@
 // Draws everything onto one canvas, so a recording is exactly what is on screen.
 
+import { binSpot, isDragged } from './instrument.js';
+
 const BONES = [
   [0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 13, 17, 0], [9, 10, 11, 12],
   [13, 14, 15, 16], [17, 18, 19, 20],
@@ -29,6 +31,7 @@ export class Renderer {
   #rings = [];
   #shakes = new Map(); // string id -> recent plucks
   #log = [];
+  #bin = { shown: 0, open: 0 }; // 0..1, easing
   #last = 0;
 
   constructor(canvas) {
@@ -43,6 +46,10 @@ export class Renderer {
     this.canvas.height = height;
   }
 
+  get stage() {
+    return { w: this.canvas.width / this.ref, h: this.canvas.height / this.ref };
+  }
+
   get ref() {
     return Math.min(this.canvas.width, this.canvas.height);
   }
@@ -52,9 +59,10 @@ export class Renderer {
     if (this.#log.length > 7) this.#log.shift();
   }
 
-  /** A string that was dragged shut goes out in a puff. */
-  vanish({ a, b, tone }) {
-    this.#burst((a.x + b.x) / 2, (a.y + b.y) / 2, heat(tone), 0.3);
+  /** A removed string goes out in a puff, in the bin if that is where it went. */
+  vanish({ a, b, tone }, binned) {
+    const { x, y } = binned ? binSpot(this.stage) : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    this.#burst(x, y, heat(tone), 0.3);
   }
 
   pluck({ string, at, side, strength, t }) {
@@ -120,6 +128,9 @@ export class Renderer {
     ctx.scale(ref, ref); // from here on, ref units
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    const dragged = strings.find(isDragged);
+    this.#drawBin(dragged, dt);
+    strings = strings.map((s) => (s === dragged ? this.#sucked(s) : s));
     if (this.showHands) for (const h of hands) if (h.present) this.#drawHand(h);
     ctx.globalCompositeOperation = 'lighter';
     for (const s of strings) this.#drawString(s, now);
@@ -130,6 +141,58 @@ export class Renderer {
     for (const s of strings) this.#drawLabel(s);
     if (this.showLog) this.#drawLog(strings.length);
     for (const id of this.#shakes.keys()) if (!strings.some((s) => s.id === id)) this.#shakes.delete(id);
+  }
+
+  /** Like the bin for stickers in a story: only there while something is dragged. */
+  #drawBin(dragged, dt) {
+    const { ctx } = this;
+    const bin = this.#bin;
+    const ease = this.calm ? 1 : 1 - Math.exp(-14 * dt);
+    bin.shown += ((dragged ? 1 : 0) - bin.shown) * ease;
+    bin.open += ((dragged?.doomed ? 1 : 0) - bin.open) * ease;
+    if (bin.shown < 0.01) return;
+    const { x, y } = binSpot(this.stage);
+    ctx.save();
+    ctx.globalAlpha = bin.shown;
+    ctx.translate(x, y);
+    ctx.scale(0.6 + 0.4 * bin.shown + 0.25 * bin.open, 0.6 + 0.4 * bin.shown + 0.25 * bin.open);
+    ctx.fillStyle = dragged?.doomed ? rgba(DOOMED, 0.9) : 'rgba(12,9,11,0.72)';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 0.005;
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.085, 0, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 0.006;
+    ctx.beginPath(); // the can
+    ctx.moveTo(-0.027, -0.014);
+    ctx.lineTo(-0.022, 0.042);
+    ctx.lineTo(0.022, 0.042);
+    ctx.lineTo(0.027, -0.014);
+    for (const rib of [-0.008, 0.008]) {
+      ctx.moveTo(rib, 0);
+      ctx.lineTo(rib, 0.029);
+    }
+    ctx.stroke();
+    ctx.translate(-0.034, -0.025); // the lid, hinged on the left
+    ctx.rotate(-0.55 * bin.open);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0.068, 0);
+    ctx.moveTo(0.024, 0);
+    ctx.lineTo(0.024, -0.012);
+    ctx.lineTo(0.044, -0.012);
+    ctx.lineTo(0.044, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** The string as drawn: it shrinks into the bin while it hangs over it. */
+  #sucked(s) {
+    const { x, y } = binSpot(this.stage);
+    const k = 0.85 * this.#bin.open;
+    const pull = (p) => ({ x: p.x + (x - p.x) * k, y: p.y + (y - p.y) * k });
+    return { ...s, a: pull(s.a), b: pull(s.b) };
   }
 
   #drawHand(h) {
@@ -293,7 +356,10 @@ export class Renderer {
     const length = Math.hypot(top.x - foot.x, top.y - foot.y) || 1;
     let x = (top.x + ((top.x - foot.x) / length) * 0.032) * ref;
     let y = (top.y + ((top.y - foot.y) / length) * 0.032) * ref;
-    if (Math.abs(top.x - foot.x) > Math.abs(top.y - foot.y)) { // lying flat: above the middle
+    if (isDragged(s) && s.doomed) { // above the bin, clear of its edge
+      x = binSpot(this.stage).x * ref;
+      y = (binSpot(this.stage).y - 0.15) * ref;
+    } else if (Math.abs(top.x - foot.x) > Math.abs(top.y - foot.y)) { // lying flat: above the middle
       x = ((s.a.x + s.b.x) / 2) * ref;
       y = ((s.a.y + s.b.y) / 2 - 0.032) * ref;
     }

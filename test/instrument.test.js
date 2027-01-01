@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderNote, SOUNDS } from '../src/audio.js';
 import { HandTracker } from '../src/hands.js';
-import { crossing, Instrument } from '../src/instrument.js';
+import { binSpot, crossing, Instrument } from '../src/instrument.js';
 import { LAYOUTS, layStrings } from '../src/layouts.js';
 import { CHORDS, chordTone, lengthToIndex, noteHz, noteNames, noteTone, SCALES, scaleTones } from '../src/scales.js';
 
@@ -350,4 +350,62 @@ test('locking lets go of a string in the hand', () => {
   instrument.setLocked(true, 1e4);
   assert.deepEqual(instrument.strings[0].grips, { a: null, b: null });
   assert.equal(types().at(-1), 'release');
+});
+
+/** Pinch at `from`, carry it to `to`; `release` lets go there. */
+function carry(step, from, to, release = true) {
+  const at = (k, pinched) => [hand(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k, pinched)];
+  step(at(0, false), 10);
+  step(at(0, true), 8);
+  for (let k = 0; k <= 1; k += 0.05) step(at(k, true));
+  step(at(1, true), 15);
+  if (release) step(at(1, false), 5);
+  if (release) step([], 30);
+}
+
+test('dragging the middle moves the whole string and keeps its note', () => {
+  const { instrument, types, step, pull } = rig();
+  pull(0.5, 0.2, 0.7);
+  instrument.stage = { w: 1.78, h: 1 };
+  const [s] = instrument.strings;
+  const { a, b, tone } = s;
+  carry(step, { x: 0.5, y: 0.45 }, { x: 0.9, y: 0.4 });
+  assert.ok(types().includes('drag') && !types().includes('grab'));
+  assert.equal(instrument.strings.length, 1);
+  for (const [p, q] of [[a, s.a], [b, s.b]]) {
+    assert.ok(Math.abs(q.x - p.x - 0.4) < 0.03 && Math.abs(q.y - p.y + 0.05) < 0.03, JSON.stringify([p, q]));
+  }
+  assert.equal(s.tone, tone);
+});
+
+test('a string dropped in the bin is gone, only that one, and undo puts it back', () => {
+  for (const [w, h] of [[1.78, 1], [1, 1.78]]) {
+    const { instrument, types, step, pull } = rig();
+    instrument.stage = { w, h };
+    pull(0.3, 0.2, 0.7);
+    pull(0.6, 0.2, 0.7);
+    const { a, id } = instrument.strings[1];
+    carry(step, { x: 0.6, y: 0.45 }, binSpot(instrument.stage), false);
+    assert.equal(instrument.strings[1].doomed, true);
+    step([], 30); // the hand leaves the picture at the edge: that counts as letting go
+    assert.equal(instrument.strings.length, 1);
+    assert.equal(types().filter((x) => x === 'remove').length, 1);
+    instrument.undo();
+    const back = instrument.strings.find((s) => s.id === id);
+    assert.deepEqual(back.a, a);
+    assert.deepEqual([back.doomed, back.grips], [false, { a: null, b: null }]);
+  }
+});
+
+test('a dragged string can come back out of the bin', () => {
+  const { instrument, step, pull } = rig();
+  instrument.stage = { w: 1.78, h: 1 };
+  pull(0.6, 0.2, 0.7);
+  const bin = binSpot(instrument.stage);
+  carry(step, { x: 0.6, y: 0.45 }, bin, false);
+  for (let k = 0; k <= 1; k += 0.05) step([hand(bin.x - 0.8 * k, bin.y - 0.3 * k, true)]);
+  step([hand(bin.x - 0.8, bin.y - 0.3, false)], 5);
+  step([], 30);
+  assert.equal(instrument.strings.length, 1);
+  assert.equal(instrument.strings[0].doomed, false);
 });

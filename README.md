@@ -12,7 +12,9 @@ An air instrument for your phone's selfie camera or a webcam: pull strings with 
 | Hold your hand still and swing the thumb across a string, down or up | Pluck |
 | Tap a string on the screen | Choose its exact note or chord, or remove it |
 | Pinch one end of a string and move it | Retune |
-| Pinch one end, bring it to the other end, let go | Remove that string |
+| Pinch the middle of a string and move it | Move the whole string, same note |
+| Drag it onto the bin in the bottom right corner, let go | Remove that string (**Undo** brings it back) |
+| Pinch one end, bring it to the other end, let go | Remove it too |
 | Clap | Clear everything (**Undo** brings it back) |
 
 Press **Lock** before you perform. Your hands can then only pluck: no new strings, nothing moves, and clapping clears

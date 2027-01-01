@@ -43,6 +43,8 @@ export const instrument = new Instrument(currentTones(), (type, e) => {
     renderer.log('both hands pinch', '→ pull a string');
   } else if (type === 'grab') {
     renderer.log('pinch a string end', `→ hold string ${n}`);
+  } else if (type === 'drag') {
+    renderer.log('pinch the middle', `→ drag string ${n}`);
   } else if (type === 'retune') {
     if (e.t - lastRetune > 45) sound.play(s.tone, { strength: 0.42, pan: pan(s), voice: s.id });
     lastRetune = e.t;
@@ -52,8 +54,8 @@ export const instrument = new Instrument(currentTones(), (type, e) => {
     renderer.release(e);
     renderer.log('let go', `→ string ${n} is ${s.tone.name}`, s.tone);
   } else if (type === 'remove') {
-    renderer.vanish(s);
-    renderer.log('string pulled shut', '→ remove it');
+    renderer.vanish(s, e.binned);
+    renderer.log(e.binned ? 'dropped in the bin' : 'string pulled shut', '→ remove it');
   } else if (type === 'clear') {
     const centre = { x: canvas.width / renderer.ref / 2, y: canvas.height / renderer.ref / 2 };
     const { x, y } = e.at ?? centre;
@@ -82,6 +84,7 @@ function track(now) {
   const found = detect(video, start);
   const unit = Math.min(w, h);
   hands = tracker.update(found.map((hand) => hand.map((p) => ({ x: ((1 - p.x) * w) / unit, y: (p.y * h) / unit }))), now);
+  instrument.stage = renderer.stage;
   instrument.update(hands, now);
 
   fpsCount += 1;
